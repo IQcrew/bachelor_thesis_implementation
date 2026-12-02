@@ -2,6 +2,7 @@
 repo = "CHANGE_ME"                       # path to the git repository, e.g. "C:/work/motor_control"
 sources = ["CHANGE_ME/**/*.c", "CHANGE_ME/**/*.h"]   # source files, relative to repo
 tests = ["CHANGE_ME/**/*.c"]             # test files, relative to repo
+main_branch = "main"                     # commits reachable from it count as merged
 
 [modules]                                # implementation per interface
 vcs = "git_cli"                          # reads commits, diffs and files
@@ -10,7 +11,7 @@ tagger = "local_llama"                   # local_llama | api | none
 features = ["history", "static_graph", "tags"]   # input groups; remove one to switch it off
 risk = "xgboost"                         # risk model
 campaign = "threshold_budget"            # chooses the tests
-store = "json_files"                     # where data is kept
+store = "local_files"                    # catalog, runs, rounds, models, cache, pointer
 history = "history_json"                 # reads old test results
 
 [risk]

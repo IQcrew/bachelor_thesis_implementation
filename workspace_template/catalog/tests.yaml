@@ -1,4 +1,5 @@
-# Test catalog: one entry per test. Filled in by `tsel add-tests`, can be edited by hand.
+# Test catalog: one entry per test. `tsel add-tests` updates it; can be edited by hand.
+# Keep the entries sorted by id; a test that no longer exists gets active: false, do not delete it.
 # Template of an entry:
 #
 # tests:
@@ -7,14 +8,9 @@
 #     file: test/pwm/test_pwm.c                    # required
 #     tags: [timer, gpio]                          # required, names from tags.yaml, may be empty
 #     tagged_by: llm                               # llm | person; tags set by a person are never overwritten
-#     tagged_at: "2026-12-02T17:00:00Z"
-#     line: 42
 #     requirements: []                             # optional, hardware, e.g. [board_a]
 #     spec: ""                                     # optional, path or link to the test specification
 #     description: ""                              # optional
-#     content_hash: ""                             # written by the tool
-#     uses: []                                     # written by the tool, code entities the test uses
-#     first_seen_commit: ""                        # written by the tool
-#     active: true                                 # false = test no longer exists
+#     active: true                                 # default true; false = not found at the last analysed commit
 
 tests: []
