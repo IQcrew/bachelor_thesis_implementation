@@ -1,0 +1,123 @@
+# key | commit message. Order is history order. "kind" prefixes are only for readers.
+# A key switches on (or off) the template blocks that name it.
+init | Initial project skeleton and host test runner
+q_add | math: add Q15 saturation, addition and subtraction
+q_mul | math: add Q15 multiplication
+q_negabs | math: add saturating negate and absolute value
+q_div | math: add Q15 division
+q_macro | math: add Q15() constant macro
+q31 | math: add Q31 add and multiply
+q_conv | math: add Q15/Q31 conversion
+q_mul_round | math: round q15_mul to nearest instead of truncating
+q_clamp | math: add q15_clamp helper
+q_mul_fix | math: fix q15_mul overflow for -1 * -1
+q_conv_round | math: round and saturate q31_to_q15
+trig_sin | math: add table based sine
+trig_cos | math: add cosine
+trig_interp | math: interpolate between sine table points
+tf_clarke | math: add Clarke transform
+tf_park | math: add Park transform
+docs_layout | docs: describe the folder layout
+trig_simplify | math: simplify quadrant mirroring in q15_sin
+tf_ipark | math: add inverse Park transform
+tf_iclarke | math: add inverse Clarke transform
+trig_fix | math: fix mirrored quadrants of q15_sin
+q_sqrt | math: add Q15 square root
+svm_duty | math: add space vector duty calculation
+tf_round | math: round instead of truncate in Park transforms
+svm_sector | math: add sector detection
+svm_clip | math: clip duties when over-modulated
+svm_limit | math: add voltage vector limiting
+svm_cleanup | math: tidy up min/max search in svm_duties
+pi_basic | control: add PI controller
+pi_limits | control: add output limits to the PI controller
+svm_fix | math: fix missing minimum update in svm_duties
+pi_windup | control: add integrator anti-windup
+ramp | control: add set point ramp
+pi_shift | control: allow proportional gains above one
+filt_ma | control: add moving average filter
+filt_iir | control: add first order low pass
+pi_refactor | control: use q15_clamp for PI limits
+filt_iir_prec | control: keep fraction bits in the low pass state
+pi_windup_fix |control: restore integrator anti-windup
+rb_basic | audio: add sample ring buffer
+rb_bulk | audio: add bulk read and write
+rb_peek | audio: add peek and flush
+rb_free | audio: use free running ring buffer indices
+hal_reg | hal: add register access helpers and mock
+hal_w1c | hal: add write-1-to-clear helper
+hal_irq | hal: add interrupt controller model
+rb_fix | audio: fix ring buffer count when full
+irq_prio | hal: support interrupt priorities
+gpio_dir | gpio: add pin direction, write and read
+gpio_toggle | gpio: add toggle
+irq_lock | hal: add nestable interrupt lock
+gpio_irq | gpio: add rising edge interrupts
+irq_ref | hal: keep track of the best pending interrupt in one pass
+pit_basic | pit: add periodic timer driver
+pit_irq | pit: add interrupt and channel callbacks
+irq_fix | hal: fix inverted interrupt priority order
+pit_us | pit: add period in microseconds
+docs_irq | docs: explain interrupt priorities and dispatch
+pwm_init | pwm: add init, start/stop and output enable
+pwm_duty | pwm: add buffered duty update
+pit_ref | pit: 64 bit period math for slow clocks
+pwm_three | pwm: add three phase update
+pwm_deadtime | pwm: add dead time configuration
+pit_fix | pit: fix off-by-one in the reload value
+pwm_center | pwm: add centre aligned mode
+pwm_full | pwm: full scale duty means fully on
+pwm_batch | pwm: write compare values directly in pwm_set_duties
+pwm_fault | pwm: add fault input interrupt
+pwm_reload | pwm: add reload interrupt
+pwm_fix | pwm: restore load-ok handling for three phase update
+adc_single | adc: add software triggered conversion
+adc_irq | adc: add hardware trigger and conversion interrupt
+adc_avg | adc: add hardware averaging setting
+adc_cal | adc: add offset calibration
+adc_ovr | adc: count overruns
+dma_xfer | dma: add channel configuration and start/stop
+dma_irq | dma: add completion interrupt
+adc_isr_ref | adc: acknowledge all flags at once in the ISR
+dma_half | dma: add half transfer interrupt
+dma_circ | dma: add circular transfers
+adc_isr_fix | adc: fix lost overrun flag in the ISR
+dma_error | dma: report transfer errors
+dma_remaining | dma: add remaining count query
+dma_busy | dma: refuse reconfiguration of a running channel
+sai_clock | sai: add bit clock divider setup
+sai_tx | sai: add transmit register and DMA request
+sai_round | sai: choose the nearest bit clock divider
+dma_events | dma: derive the event from the loop counter
+sai_dma | sai: add circular DMA streaming
+sai_prefill | sai: prefill both halves before starting
+dma_fix | dma: fix swapped half and done events
+sai_dma_error | sai: stop the stream on DMA errors
+audio_gain | audio: add gain stage
+audio_mute | audio: add click free fader
+sai_ref | sai: round the divider up to protect the codec
+audio_mix | audio: add saturating mix
+audio_biquad | audio: add biquad filter
+audio_pipe | audio: add playback pipeline
+sai_fix | sai: go back to the nearest divider
+audio_boost | audio: Q14 gain to allow boost
+sys_audio | test: add end to end audio system tests
+audio_gain_fix | audio: fix gain shift after the Q14 change
+biquad_ref | audio: reorder biquad state update, add DC gain test
+docs_audio | docs: describe the audio data path
+biquad_fix | audio: fix biquad output history
+motor_state | motor: add state handling
+motor_current | motor: add field oriented current loop
+motor_align | motor: align the rotor before running
+motor_isr | motor: run the current loop from the ADC interrupt
+motor_speed | motor: add speed loop with ramp
+motor_fault | motor: handle PWM faults
+mock_plant | mock: add motor model behind PWM, ADC and encoder
+sys_current | test: add closed loop current system tests
+docs_motor | docs: describe the motor control loops
+sys_speed | test: add closed loop speed system tests
+motor_overcurrent | motor: add software over-current trip
+motor_fault_ref | motor: remove duplicate output disable in motor_fault
+motor_vlimit | motor: limit the voltage vector before modulation
+sys_fault | test: add fault and restart system tests
+motor_fault_fix | motor: disable outputs on software faults

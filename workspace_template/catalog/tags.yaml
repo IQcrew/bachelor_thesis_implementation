@@ -1,0 +1,44 @@
+# Default tag set; edit, add or remove tags to fit the project.
+# The LLM only assigns tags from this list.
+
+tags:
+  - name: gpio
+    description: digital input and output pins
+  - name: timer
+    description: timers, counters, PWM and delays
+  - name: uart
+    description: UART serial communication
+  - name: spi
+    description: SPI bus
+  - name: i2c
+    description: I2C bus
+  - name: can
+    description: CAN bus
+  - name: network
+    description: Ethernet, wireless and network stack
+  - name: usb
+    description: USB device and host
+  - name: adc_dac
+    description: analog input and output
+  - name: dma
+    description: direct memory access
+  - name: interrupts
+    description: interrupt handlers and priorities
+  - name: clock_power
+    description: clocks, power modes and supply
+  - name: memory
+    description: RAM, buffers, flash and allocation
+  - name: filesystem
+    description: file systems and storage
+  - name: rtos
+    description: tasks, scheduling and synchronisation
+  - name: boot
+    description: reset, startup and bootloader
+  - name: safety
+    description: watchdog, self tests and fault handling
+  - name: crypto
+    description: encryption, keys and access protection
+  - name: protocols
+    description: message formats, parsing and encoding
+  - name: math_control
+    description: numeric code, filters and control loops

@@ -1,0 +1,17 @@
+.python/
+.venv/
+.tools/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+# workspaces hold company history and code results
+workspaces/
+ws_*/
+# local language model: llama.cpp binaries and model file (several GB)
+llm/
+# example projects: each is its own git repository; rebuild or re-clone, see examples/README.md
+examples/rtdrive/
+examples/cjson/
+examples/_build/
+examples/*.log
