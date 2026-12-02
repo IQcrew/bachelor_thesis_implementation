@@ -1,0 +1,329 @@
+{
+ "nodes": [
+  {
+   "key": "UART0_BASE",
+   "kind": "macro",
+   "file": "src/uart.h"
+  },
+  {
+   "key": "UART_MAX_BAUD",
+   "kind": "macro",
+   "file": "src/uart.h"
+  },
+  {
+   "key": "UART0",
+   "kind": "macro",
+   "file": "src/uart.h"
+  },
+  {
+   "key": "UART_ENABLE",
+   "kind": "macro",
+   "file": "src/uart.h"
+  },
+  {
+   "key": "UART_Type",
+   "kind": "type",
+   "file": "src/uart.h"
+  },
+  {
+   "key": "UART0.CTRL",
+   "kind": "register",
+   "file": "src/uart.h"
+  },
+  {
+   "key": "UART0.DATA",
+   "kind": "register",
+   "file": "src/uart.h"
+  },
+  {
+   "key": "src/uart.c::rx_buf",
+   "kind": "variable",
+   "file": "src/uart.c"
+  },
+  {
+   "key": "src/uart.c::banner",
+   "kind": "variable",
+   "file": "src/uart.c"
+  },
+  {
+   "key": "src/uart.c::helper(void)",
+   "kind": "function",
+   "file": "src/uart.c"
+  },
+  {
+   "key": "uart_send(uint8_t)",
+   "kind": "function",
+   "file": "src/uart.c"
+  },
+  {
+   "key": "uart_read(uint32_t)",
+   "kind": "function",
+   "file": "src/uart.c"
+  },
+  {
+   "key": "uart_read(void)",
+   "kind": "function",
+   "file": "src/uart.c"
+  },
+  {
+   "key": "uart_init(uint32_t)",
+   "kind": "function",
+   "file": "src/uart.c"
+  },
+  {
+   "key": "UART0_IRQHandler(void)",
+   "kind": "isr",
+   "file": "src/uart.c"
+  },
+  {
+   "key": "SQUARE",
+   "kind": "macro",
+   "file": "src/util.c"
+  },
+  {
+   "key": "wait(uint32_t)",
+   "kind": "function",
+   "file": "src/util.c"
+  },
+  {
+   "key": "src/util.c::helper(void)",
+   "kind": "function",
+   "file": "src/util.c"
+  },
+  {
+   "key": "square4(void)",
+   "kind": "function",
+   "file": "src/util.c"
+  },
+  {
+   "key": "is_odd(int)",
+   "kind": "function",
+   "file": "src/util.c"
+  },
+  {
+   "key": "is_even(int)",
+   "kind": "function",
+   "file": "src/util.c"
+  },
+  {
+   "key": "DECLARE_COUNTER",
+   "kind": "macro",
+   "file": "src/main.c"
+  },
+  {
+   "key": "handler_t",
+   "kind": "type",
+   "file": "src/main.c"
+  },
+  {
+   "key": "src/main.c::DECLARE_COUNTER(ticks)",
+   "kind": "macro_invocation",
+   "file": "src/main.c"
+  },
+  {
+   "key": "src/main.c::on_tick(void)",
+   "kind": "function",
+   "file": "src/main.c"
+  },
+  {
+   "key": "vectors",
+   "kind": "variable",
+   "file": "src/main.c"
+  },
+  {
+   "key": "src/main.c::tick_cb",
+   "kind": "variable",
+   "file": "src/main.c"
+  },
+  {
+   "key": "main(void)",
+   "kind": "function",
+   "file": "src/main.c"
+  }
+ ],
+ "edges": [
+  {
+   "from": "UART0",
+   "kind": "uses_macro",
+   "to": "UART0_BASE"
+  },
+  {
+   "from": "UART0",
+   "kind": "uses_type",
+   "to": "UART_Type"
+  },
+  {
+   "from": "UART0.CTRL",
+   "kind": "uses_macro",
+   "to": "UART0"
+  },
+  {
+   "from": "UART0.DATA",
+   "kind": "uses_macro",
+   "to": "UART0"
+  },
+  {
+   "from": "src/uart.c::helper(void)",
+   "kind": "writes",
+   "to": "src/uart.c::rx_buf"
+  },
+  {
+   "from": "uart_send(uint8_t)",
+   "kind": "uses_macro",
+   "to": "UART0"
+  },
+  {
+   "from": "uart_send(uint8_t)",
+   "kind": "reads",
+   "to": "UART0.DATA"
+  },
+  {
+   "from": "uart_send(uint8_t)",
+   "kind": "writes",
+   "to": "UART0.DATA"
+  },
+  {
+   "from": "uart_read(uint32_t)",
+   "kind": "calls",
+   "to": "wait(uint32_t)"
+  },
+  {
+   "from": "uart_read(uint32_t)",
+   "kind": "uses_macro",
+   "to": "UART0"
+  },
+  {
+   "from": "uart_read(uint32_t)",
+   "kind": "reads",
+   "to": "UART0.DATA"
+  },
+  {
+   "from": "uart_read(void)",
+   "kind": "uses_macro",
+   "to": "UART0"
+  },
+  {
+   "from": "uart_read(void)",
+   "kind": "reads",
+   "to": "UART0.DATA"
+  },
+  {
+   "from": "uart_init(uint32_t)",
+   "kind": "uses_macro",
+   "to": "UART_ENABLE"
+  },
+  {
+   "from": "uart_init(uint32_t)",
+   "kind": "uses_macro",
+   "to": "UART0"
+  },
+  {
+   "from": "uart_init(uint32_t)",
+   "kind": "uses_macro",
+   "to": "UART_MAX_BAUD"
+  },
+  {
+   "from": "uart_init(uint32_t)",
+   "kind": "reads",
+   "to": "UART0.CTRL"
+  },
+  {
+   "from": "uart_init(uint32_t)",
+   "kind": "writes",
+   "to": "UART0.CTRL"
+  },
+  {
+   "from": "uart_init(uint32_t)",
+   "kind": "calls",
+   "to": "src/uart.c::helper(void)"
+  },
+  {
+   "from": "UART0_IRQHandler(void)",
+   "kind": "writes",
+   "to": "src/uart.c::rx_buf"
+  },
+  {
+   "from": "UART0_IRQHandler(void)",
+   "kind": "reads",
+   "to": "UART0.DATA"
+  },
+  {
+   "from": "UART0_IRQHandler(void)",
+   "kind": "uses_macro",
+   "to": "UART0"
+  },
+  {
+   "from": "square4(void)",
+   "kind": "uses_macro",
+   "to": "SQUARE"
+  },
+  {
+   "from": "is_odd(int)",
+   "kind": "calls",
+   "to": "is_even(int)"
+  },
+  {
+   "from": "is_even(int)",
+   "kind": "calls",
+   "to": "is_odd(int)"
+  },
+  {
+   "from": "src/main.c::DECLARE_COUNTER(ticks)",
+   "kind": "uses_macro",
+   "to": "DECLARE_COUNTER"
+  },
+  {
+   "from": "src/main.c::on_tick(void)",
+   "kind": "calls",
+   "to": "uart_send(uint8_t)"
+  },
+  {
+   "from": "vectors",
+   "kind": "uses_type",
+   "to": "handler_t"
+  },
+  {
+   "from": "vectors",
+   "kind": "refers",
+   "to": "UART0_IRQHandler(void)"
+  },
+  {
+   "from": "vectors",
+   "kind": "refers",
+   "to": "src/main.c::on_tick(void)"
+  },
+  {
+   "from": "src/main.c::tick_cb",
+   "kind": "uses_type",
+   "to": "handler_t"
+  },
+  {
+   "from": "src/main.c::tick_cb",
+   "kind": "refers",
+   "to": "src/main.c::on_tick(void)"
+  },
+  {
+   "from": "main(void)",
+   "kind": "calls",
+   "to": "uart_init(uint32_t)"
+  },
+  {
+   "from": "main(void)",
+   "kind": "calls",
+   "to": "uart_read(void)"
+  },
+  {
+   "from": "main(void)",
+   "kind": "reads",
+   "to": "src/main.c::tick_cb"
+  }
+ ],
+ "unresolved": [
+  {
+   "from": "uart_send(uint8_t)",
+   "kind": "calls",
+   "name": "dma_start",
+   "why": "defined nowhere in the project"
+  }
+ ]
+}

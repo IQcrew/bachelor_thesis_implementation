@@ -1,0 +1,37 @@
+{
+ "path": "src/uart.c",
+ "entities": [
+  {"key": "src/uart.c::rx_buf", "name": "rx_buf", "kind": "variable", "static": true},
+  {"key": "src/uart.c::banner", "name": "banner", "kind": "variable", "static": true},
+  {"key": "src/uart.c::helper(void)", "name": "helper", "kind": "function", "static": true, "params": 0},
+  {"key": "uart_send(uint8_t)", "name": "uart_send", "kind": "function", "params": 1},
+  {"key": "uart_read(uint32_t)", "name": "uart_read", "kind": "function", "params": 1},
+  {"key": "uart_init(uint32_t)", "name": "uart_init", "kind": "function", "params": 1},
+  {"key": "UART0_IRQHandler(void)", "name": "UART0_IRQHandler", "kind": "isr", "params": 0},
+  {"key": "uart_read(void)", "name": "uart_read", "kind": "function", "params": 0}
+ ],
+ "mentions": [
+  {"source": "src/uart.c::rx_buf", "name": "uint8_t", "usage": "type"},
+  {"source": "src/uart.c::helper(void)", "name": "rx_buf", "usage": "write"},
+  {"source": "uart_send(uint8_t)", "name": "uint8_t", "usage": "type"},
+  {"source": "uart_send(uint8_t)", "name": "dma_start", "usage": "call", "args": 1},
+  {"source": "uart_send(uint8_t)", "name": "UART0", "usage": "read", "member": "DATA"},
+  {"source": "uart_send(uint8_t)", "name": "UART0", "usage": "write", "member": "DATA"},
+  {"source": "uart_read(uint32_t)", "name": "uint32_t", "usage": "type"},
+  {"source": "uart_read(uint32_t)", "name": "wait", "usage": "call", "args": 1},
+  {"source": "uart_read(uint32_t)", "name": "UART0", "usage": "read", "member": "DATA"},
+  {"source": "uart_init(uint32_t)", "name": "uint32_t", "usage": "type"},
+  {"source": "uart_init(uint32_t)", "name": "UART_ENABLE", "usage": "call", "args": 1},
+  {"source": "uart_init(uint32_t)", "name": "UART0", "usage": "read"},
+  {"source": "uart_init(uint32_t)", "name": "UART0", "usage": "read", "member": "CTRL"},
+  {"source": "uart_init(uint32_t)", "name": "UART0", "usage": "write", "member": "CTRL"},
+  {"source": "uart_init(uint32_t)", "name": "UART_MAX_BAUD", "usage": "read"},
+  {"source": "uart_init(uint32_t)", "name": "helper", "usage": "call"},
+  {"source": "UART0_IRQHandler(void)", "name": "rx_buf", "usage": "write"},
+  {"source": "UART0_IRQHandler(void)", "name": "uint8_t", "usage": "read"},
+  {"source": "UART0_IRQHandler(void)", "name": "UART0", "usage": "read", "member": "DATA"},
+  {"source": "uart_read(void)", "name": "UART0", "usage": "read", "member": "DATA"}
+ ],
+ "tests": [],
+ "warnings": []
+}

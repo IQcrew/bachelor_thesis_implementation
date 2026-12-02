@@ -1,0 +1,19 @@
+{
+ "path": "src/util.c",
+ "entities": [
+  {"key": "SQUARE", "name": "SQUARE", "kind": "macro", "params": 1},
+  {"key": "wait(uint32_t)", "name": "wait", "kind": "function", "params": 1},
+  {"key": "src/util.c::helper(void)", "name": "helper", "kind": "function", "static": true, "params": 0},
+  {"key": "square4(void)", "name": "square4", "kind": "function", "params": 0},
+  {"key": "is_odd(int)", "name": "is_odd", "kind": "function", "params": 1},
+  {"key": "is_even(int)", "name": "is_even", "kind": "function", "params": 1}
+ ],
+ "mentions": [
+  {"source": "wait(uint32_t)", "name": "uint32_t", "usage": "type"},
+  {"source": "square4(void)", "name": "SQUARE", "usage": "call", "args": 1},
+  {"source": "is_odd(int)", "name": "is_even", "usage": "call", "args": 1},
+  {"source": "is_even(int)", "name": "is_odd", "usage": "call", "args": 1}
+ ],
+ "tests": [],
+ "warnings": []
+}

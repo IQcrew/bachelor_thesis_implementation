@@ -1,0 +1,27 @@
+{
+ "path": "src/main.c",
+ "entities": [
+  {"key": "DECLARE_COUNTER", "name": "DECLARE_COUNTER", "kind": "macro", "params": 1},
+  {"key": "handler_t", "name": "handler_t", "kind": "type"},
+  {"key": "src/main.c::DECLARE_COUNTER(ticks)", "name": "DECLARE_COUNTER", "kind": "macro_invocation", "static": true},
+  {"key": "src/main.c::on_tick(void)", "name": "on_tick", "kind": "function", "static": true, "params": 0},
+  {"key": "vectors", "name": "vectors", "kind": "variable"},
+  {"key": "src/main.c::tick_cb", "name": "tick_cb", "kind": "variable", "static": true},
+  {"key": "main(void)", "name": "main", "kind": "function", "params": 0}
+ ],
+ "mentions": [
+  {"source": "src/main.c::DECLARE_COUNTER(ticks)", "name": "DECLARE_COUNTER", "usage": "call", "args": 1},
+  {"source": "src/main.c::DECLARE_COUNTER(ticks)", "name": "ticks", "usage": "read"},
+  {"source": "src/main.c::on_tick(void)", "name": "uart_send", "usage": "call", "args": 1},
+  {"source": "vectors", "name": "handler_t", "usage": "type"},
+  {"source": "vectors", "name": "UART0_IRQHandler", "usage": "read"},
+  {"source": "vectors", "name": "on_tick", "usage": "read"},
+  {"source": "src/main.c::tick_cb", "name": "handler_t", "usage": "type"},
+  {"source": "src/main.c::tick_cb", "name": "on_tick", "usage": "read"},
+  {"source": "main(void)", "name": "uart_init", "usage": "call", "args": 1},
+  {"source": "main(void)", "name": "uart_read", "usage": "call"},
+  {"source": "main(void)", "name": "tick_cb", "usage": "call"}
+ ],
+ "tests": [],
+ "warnings": []
+}

@@ -1,0 +1,34 @@
+{
+ "test_to_entities": {
+  "test_send_writes_data": [
+   "uart_init(uint32_t)",
+   "uart_send(uint8_t)"
+  ],
+  "test_irq_stores_byte": [
+   "UART0_IRQHandler(void)"
+  ],
+  "test_parity": [
+   "is_even(int)"
+  ],
+  "test_read_with_timeout": [
+   "uart_read(uint32_t)"
+  ]
+ },
+ "entity_to_tests": {
+  "uart_init(uint32_t)": [
+   "test_send_writes_data"
+  ],
+  "uart_send(uint8_t)": [
+   "test_send_writes_data"
+  ],
+  "UART0_IRQHandler(void)": [
+   "test_irq_stores_byte"
+  ],
+  "is_even(int)": [
+   "test_parity"
+  ],
+  "uart_read(uint32_t)": [
+   "test_read_with_timeout"
+  ]
+ }
+}

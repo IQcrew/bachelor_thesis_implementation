@@ -1,0 +1,23 @@
+{
+ "UART0_BASE": {
+  "tests": {
+   "test_send_writes_data": 3,
+   "test_irq_stores_byte": 3,
+   "test_read_with_timeout": 3
+  }
+ },
+ "is_odd(int)": {
+  "tests": {
+   "test_parity": 2
+  }
+ },
+ "uart_send(uint8_t)": {
+  "tests": {
+   "test_send_writes_data": 1
+  }
+ },
+ "src/main.c::on_tick(void)": {
+  "tests": {}
+ },
+ "note": "changed entity -> {test: distance}; distance = shortest path from the changed entity to an entity the test uses directly, plus 1"
+}

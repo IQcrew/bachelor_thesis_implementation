@@ -39,12 +39,12 @@ if (-not (Test-Path $Python)) {
     if ($LASTEXITCODE -ne 0) { throw "uv venv failed" }
 }
 
-# 3. Packages
-& $Uv pip install --python $Python @Packages
+# 3. Packages, and the tool itself (src	sel, editable) with the dependencies in pyproject.toml
+& $Uv pip install --python $Python @Packages -e $Root
 if ($LASTEXITCODE -ne 0) { throw "uv pip install failed" }
 
 # 4. Check
-& $Python -c "import sys, xgboost, sklearn; print('Python', sys.version.split()[0], '| xgboost', xgboost.__version__, '| scikit-learn', sklearn.__version__)"
+& $Python -c "import sys, xgboost, sklearn, yaml, tsel; print('Python', sys.version.split()[0], '| xgboost', xgboost.__version__, '| scikit-learn', sklearn.__version__)"
 if ($LASTEXITCODE -ne 0) { throw "The installed packages do not import" }
 
 Write-Host ""

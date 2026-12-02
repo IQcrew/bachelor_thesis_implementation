@@ -1,0 +1,78 @@
+"""Settings name -> implementation. A new module is one line in MODULES."""
+from importlib import import_module
+
+# kind -> the interfaces (ports) that a module of this kind implements
+INTERFACES = {
+    "vcs": ("VersionControl",),
+    "parser": ("SourceParser",),
+    "indexer": ("CodeIndexer",),
+    "locator": ("ChangeLocator",),
+    "llm": ("LlmClient",),
+    "tagger": ("Tagger",),
+    "drafter": ("TagSetDrafter",),
+    "rater": ("RelevanceRater",),
+    "store": ("CatalogStore", "RunStore", "RoundStore", "ModelStore", "CacheStore", "StateStore"),
+    "history": ("HistorySource",),
+    "catalog_updater": ("CatalogUpdater",),
+    "features": ("FeatureProvider",),
+    "input_builder": ("InputBuilder",),
+    "durations": ("DurationProvider",),
+    "history_gate": ("HistoryGate",),
+    "risk": ("RiskModel",),
+    "cold_start": ("ColdStartScorer",),
+    "risk_merger": ("RiskMerger",),
+    "training_set": ("TrainingSetBuilder",),
+    "change_gate": ("ChangeGate",),
+    "campaign": ("CampaignBuilder",),
+    "evaluator": ("Evaluator",),
+    "baseline": ("Baseline",),
+    "report": ("Report",),
+}
+
+# kind -> name in workspace.toml -> "module:Class", imported only when used
+MODULES: dict[str, dict[str, str]] = {kind: {} for kind in INTERFACES}
+MODULES["vcs"]["git_cli"] = "tsel.modules.vcs.git_cli:GitCli"
+MODULES["parser"]["c_raw"] = "tsel.modules.code.c_raw:CRawParser"
+MODULES["indexer"]["graph"] = "tsel.modules.code.graph:Graph"
+MODULES["locator"]["by_hash"] = "tsel.modules.code.by_hash:ByHash"
+MODULES["store"]["local_files"] = "tsel.modules.store.local_files:LocalFiles"
+MODULES["history"]["history_json"] = "tsel.modules.history.history_json:HistoryJson"
+
+# Where the name comes from: [store] kind, a key of [modules], a default, or the caller.
+SETTINGS = {"vcs": "vcs", "parser": "analyzer", "tagger": "tagger", "history": "history",
+            "features": "features", "risk": "risk", "cold_start": "cold_start", "campaign": "campaign"}
+DEFAULTS = {"indexer": "graph", "locator": "by_hash", "llm": "local_llama", "drafter": "llm_drafter",
+            "catalog_updater": "sync", "input_builder": "join", "durations": "run_statistic",
+            "history_gate": "min_runs", "risk_merger": "union", "training_set": "from_rounds",
+            "change_gate": "entities_and_flag", "evaluator": "metrics", "report": "tables"}
+CHOSEN_BY_CALLER = {"rater", "baseline"}
+
+
+def load(kind: str, name: str) -> type:
+    if kind not in MODULES:
+        raise ValueError(f"unknown module kind {kind!r}")
+    if name not in MODULES[kind]:
+        known = ", ".join(sorted(MODULES[kind])) or "none yet"
+        raise ValueError(f"unknown {kind} module {name!r}; available: {known}")
+    module, cls = MODULES[kind][name].split(":")
+    return getattr(import_module(module), cls)
+
+
+def create(kind: str, name: str, *args, **kwargs):
+    return load(kind, name)(*args, **kwargs)
+
+
+def build(kind: str, config, name: str | None = None, **inputs):
+    """The module that workspace.toml names (or the default), set up from the settings.
+
+    inputs: what is not a setting, e.g. the path of a history file. name is needed
+    where the settings list several modules (features) or the caller chooses.
+    """
+    if name is None:
+        if kind == "store":
+            name = config.store.kind
+        else:
+            name = getattr(config.modules, SETTINGS.get(kind, kind), None) or DEFAULTS.get(kind)
+        if not isinstance(name, str):
+            raise ValueError(f"give the name of the {kind} module; settings have {name}")
+    return load(kind, name).from_settings(config, **inputs)

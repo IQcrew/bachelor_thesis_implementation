@@ -1,0 +1,12 @@
+{
+ "changes/uart_comment_only.c": {
+  "replaces": "src/uart.c",
+  "changed_entities": []
+ },
+ "changes/uart_real_change.c": {
+  "replaces": "src/uart.c",
+  "changed_entities": [
+   "uart_send(uint8_t)"
+  ]
+ }
+}

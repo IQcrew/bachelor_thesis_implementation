@@ -1,0 +1,17 @@
+{
+ "path": "src/uart.h",
+ "entities": [
+  {"key": "UART0_BASE", "name": "UART0_BASE", "kind": "macro"},
+  {"key": "UART_MAX_BAUD", "name": "UART_MAX_BAUD", "kind": "macro"},
+  {"key": "UART0", "name": "UART0", "kind": "macro", "register_block": true},
+  {"key": "UART_ENABLE", "name": "UART_ENABLE", "kind": "macro", "params": 1},
+  {"key": "UART_Type", "name": "UART_Type", "kind": "type"}
+ ],
+ "mentions": [
+  {"source": "UART0", "name": "UART_Type", "usage": "read"},
+  {"source": "UART0", "name": "UART0_BASE", "usage": "read"},
+  {"source": "UART_Type", "name": "uint32_t", "usage": "type"}
+ ],
+ "tests": [],
+ "warnings": []
+}
