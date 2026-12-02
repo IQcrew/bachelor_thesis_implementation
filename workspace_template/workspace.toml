@@ -8,17 +8,36 @@ main_branch = "main"                     # commits reachable from it count as me
 vcs = "git_cli"                          # reads commits, diffs and files
 analyzer = "c_tree_sitter"               # static analysis of the code and tests
 tagger = "local_llama"                   # local_llama | api | none
-features = ["history", "static_graph", "tags"]   # input groups; remove one to switch it off
+features = ["history", "static_graph", "relevance"]   # input groups; remove one to switch it off
 risk = "xgboost"                         # risk model
+cold_start = "fixed_score"               # risk score of tests without history
 campaign = "threshold_budget"            # chooses the tests
-store = "local_files"                    # catalog, runs, rounds, models, cache, pointer
 history = "history_json"                 # reads old test results
+
+[store]                                  # all stored data: catalog, runs, rounds, models, cache, pointer
+kind = "local_files"                     # later: a database or another backend
+path = "data"                            # folder, relative to this file or absolute; later a database URL
+
+[history]                                # inputs from runs the tool did not choose
+active = "default"                       # variant used by select and update
+
+[[history.variant]]                      # starting default; tsel evaluate runs all variants side by side
+name = "default"
+windows = [20, 100]                      # failure rate over the last N runs
+days = [7, 28]                           # activity: number of runs in the last N days
+
+# [[history.variant]]
+# name = "short"
+# windows = [5, 10, 50]
+# days = [7, 28]
 
 [risk]
 base_model = ""                          # shared base model to continue from; empty = from scratch
+min_runs = 1                             # a test with fewer history runs has no history and skips the model
 min_failures = 0                         # failures needed before the model replaces the fixed score
 
 [campaign]
-theta_lo = 0.01                          # tests below this risk are not chosen
-theta_hi = 0.8                           # tests at or above this risk are always chosen
+theta_lo = 0.01                          # tests below this risk score are not chosen
+theta_hi = 0.8                           # tests at or above this risk score are always chosen
+duration_stat = "median"                 # duration of a test from its recorded runs: median | mean
 default_duration_s = 0                   # for tests without a duration; 0 = median of the known tests
