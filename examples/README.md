@@ -6,7 +6,7 @@ Two C projects with history and recorded test results, for training and evaluati
 |---|---|---|
 | `cjson/` | [cJSON](https://github.com/DaveGamble/cJSON), MIT license: a real pure-C JSON library with Unity unit tests | real upstream commits |
 | `rtdrive/` | driver-style library: fixed-point and motor-control math, GPIO, PIT, PWM, ADC, DMA and audio drivers with interrupts, a register mock, a motor model | generated, 121 commits, with injected bugs that later commits fix |
-| `history/` | `<name>.history.json` in the format of `docs/details.md`, plus the build problems met while collecting it | |
+| `history/` | `<name>.history.json` in the format of "History file" in the main `README.md`, plus the build problems met while collecting it | |
 | `tools/` | scripts and the template that `rtdrive` is generated from | |
 
 `cjson/` and `rtdrive/` are separate git repositories. The outer repository ignores them (`.gitignore`).
@@ -27,6 +27,36 @@ python tools\show_failures.py rtdrive
 
 `make_rtdrive.py --seed 1` (the default) gives the same commit hashes every time. `--force` replaces an existing `rtdrive/`.
 cJSON takes about an hour, `rtdrive` about two minutes. `make test` inside `rtdrive/` runs its tests at the checked-out commit.
+
+## Simulated failing changes
+
+Real failures are rare, so more failing changes can be made for **training only**:
+
+```powershell
+python tools\simulate_failures.py rtdrive
+python tools\simulate_failures.py cjson
+```
+
+Run `collect_history.py` first. Each simulated change is a git commit beside the main line (kept under
+`refs/sim/`), listed in `history/<name>.simulated.json`: the history file format plus a `simulated` entry
+per commit. The real history file and the branches are not changed.
+
+| Kind | Parent | Head |
+|---|---|---|
+| `fault` | parent of a real commit F | F with one fault on a line F changed (a "first attempt" of F) |
+| `undone_fix` | F itself | F with its source change taken back, its tests kept |
+
+A change is kept only if it compiles, a test that passes on F fails on it, a second run fails the same
+tests, and at most half of the tests fail (`--max-fail-fraction`). `--count` and `--per-commit` limit the pool.
+
+Rules for using it:
+
+- Never evaluate on it, and never add its runs to `test_runs.jsonl` or to any history input.
+- `simulated.source_commit` is the real commit it was made from. A model may learn from it only if that
+  commit is in its training period.
+- `simulate.sample.pick` chooses changes so that they are a given `share` of the training changes.
+- Weighting them below real data belongs to the training step, which is not built yet.
+- Durations are left out (tests run in parallel here).
 
 ## Workspace settings
 

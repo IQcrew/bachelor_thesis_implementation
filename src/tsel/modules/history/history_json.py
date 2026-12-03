@@ -1,4 +1,4 @@
-"""HistorySource over one history JSON file (format in docs/details.md).
+"""HistorySource over one history JSON file (format in README.md).
 
 A run takes its commit, date and full_run from its commit entry. "parent" is not used.
 """

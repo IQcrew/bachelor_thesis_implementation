@@ -144,6 +144,12 @@ class TagSet(Data):
 
 
 @dataclass
+class TestTags(Data):
+    tags: list[str] = field(default_factory=list)          # names from the tag set
+    suggested: list[Tag] = field(default_factory=list)     # not in the set, for a person to approve
+
+
+@dataclass
 class ChangeTags(Data):
     tags: list[str] = field(default_factory=list)
     no_functional_change: bool = False
@@ -160,6 +166,7 @@ class TestCase(Data):
     spec: str = ""
     description: str = ""
     active: bool = True
+    suggested_tags: list[Tag] = field(default_factory=list)    # wait for a developer's approval
 
     def __post_init__(self):
         if self.tagged_by not in ("llm", "person"):
@@ -213,6 +220,7 @@ class ChangeContext(Data):
     change_tags: ChangeTags | None = None   # None = tagger off
     runs: list[TestRun] = field(default_factory=list)     # older runs only
     commits: list[str] = field(default_factory=list)      # main commits in order, oldest first
+    old_index: CodeIndex | None = None      # graph before the change, where removed entities are linked
 
 
 @dataclass
@@ -273,6 +281,7 @@ class Round(Data):
     theta_lo: float | None = None
     theta_hi: float | None = None
     modules: dict[str, str] = field(default_factory=dict)    # interface -> "name@version"
+    recall: bool = False                    # recall mode: the campaign did not decide what ran
 
 
 @dataclass
@@ -290,3 +299,25 @@ class Metrics(Data):
     precision: float | None = None
     f1: float | None = None
     time_s: float = 0.0
+    tests_run: int = 0                      # chosen tests that have a recorded outcome
+    apfdc: float | None = None              # only for an order of all tests that ran
+
+
+@dataclass
+class ChangeResult(Data):
+    """How one method did on one change."""
+    commit: str
+    overall: Metrics                        # all failures
+    new: Metrics                            # only tests that did not fail the time before
+    repeat: Metrics                         # only tests that did
+    full_time_s: float                      # of all tests that ran
+    apfdc: float | None = None
+
+
+@dataclass
+class MethodResult(Data):
+    """One method or setting over the evaluated changes: one row of a report table."""
+    table: str
+    method: str
+    changes: list[ChangeResult] = field(default_factory=list)
+    repeats: int = 1                        # runs with different random seeds, all in `changes`

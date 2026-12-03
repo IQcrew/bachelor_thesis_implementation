@@ -12,5 +12,6 @@
 #     spec: ""                                     # optional, path or link to the test specification
 #     description: ""                              # optional
 #     active: true                                 # default true; false = not found at the last analysed commit
+#     suggested_tags: []                           # new tags the model proposes (name, description), until approved
 
 tests: []

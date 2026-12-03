@@ -10,6 +10,7 @@ from tsel import registry
 from tsel import types as t
 
 from .. import fakes
+from ..llm.fake_client import ScriptedClient
 from .helpers import day, make_run, make_test, plain
 
 TAGS = t.TagSet([t.Tag("timer", "timers"), t.Tag("uart", "serial")])
@@ -53,13 +54,19 @@ class RealCodeContract(CodeContract):
 
 
 class LlmContract(unittest.TestCase):
+    def client(self):
+        return fakes.FakeLlm()
+
+    def tagger(self):
+        return fakes.FakeTagger()
+
     def test_client_answers_with_text(self):
-        self.assertIsInstance(fakes.FakeLlm().complete("say ok"), str)
+        self.assertIsInstance(self.client().complete("say ok"), str)
 
     def test_tags_come_from_the_tag_set(self):
-        tagger, names = fakes.FakeTagger(), {"timer", "uart"}
+        tagger, names = self.tagger(), {"timer", "uart"}
         self.assertLessEqual(set(plain(self, tagger.tag_change(DIFF, TAGS)).tags), names)
-        self.assertLessEqual(set(tagger.tag_test(ONE, "uart_send();", TAGS)), names)
+        self.assertLessEqual(set(plain(self, tagger.tag_test(ONE, "uart_send();", TAGS)).tags), names)
 
     def test_drafter(self):
         drafted = plain(self, fakes.FakeDrafter().draft_tagset([t.SourceFile("a.c", "", "")]))
@@ -67,6 +74,12 @@ class LlmContract(unittest.TestCase):
 
     def test_rater(self):
         self.assertTrue(0 <= fakes.FakeRater().rate(DIFF, ONE, "f();") <= 1)
+
+
+class RealTaggerContract(LlmContract):
+    def tagger(self):
+        answer = '{"tags": ["uart", "made_up"], "no_functional_change": false}'
+        return registry.create("tagger", "llm_tagger", ScriptedClient(*[answer] * 6))
 
 
 class CatalogUpdaterContract(unittest.TestCase):

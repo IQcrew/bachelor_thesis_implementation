@@ -23,7 +23,7 @@ def parse(path, source_file=None):
 
 
 def with_tests(facts, tests):
-    """Test cases are not found by the parser yet: put them in by hand."""
+    """Test cases put in by hand, to check the indexer without the parser's discovery."""
     found = [t.FoundTest(name, name, "test.c", list(used)) for name, used in (tests or {}).items()]
     return facts + [t.FileFacts("test.c", tests=found)]
 

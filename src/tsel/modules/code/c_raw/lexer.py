@@ -26,6 +26,7 @@ class Token:
     line: int
     space_before: bool = False
     sub: list | None = None        # tokens of a directive, without the "#"
+    under: tuple = ()              # names in the conditions of the #if blocks around it
 
 
 def lex(source: str) -> tuple[list[Token], list[str]]:

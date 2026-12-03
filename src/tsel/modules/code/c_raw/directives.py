@@ -4,6 +4,10 @@
 Branches that are complete pieces of C stay side by side. Where a branch is only a fragment
 (e.g. two function heads with one shared body), the file is read once per branch: variant k
 takes branch k of every such group.
+
+Every token and macro knows the names in the conditions of the blocks around it, the include
+guard excepted: what stands in a block depends on them. An #elif or #else branch depends on the
+conditions of the earlier branches too.
 """
 from dataclasses import dataclass, field
 
@@ -17,6 +21,7 @@ class MacroDef:
     name: str
     params: list[str] | None            # None = object-like
     body: list[Token]
+    under: tuple = ()                   # as Token.under
 
 
 @dataclass
@@ -71,7 +76,7 @@ def preprocess(tokens: list[Token]) -> Preprocessed:
     if stack:
         result.warnings.append(f"{len(stack)} #if block(s) never closed")
 
-    count = _prune(root, result)
+    count = _prune(root, result, (), guard.sub[1].text if guard else None)
     for k in range(count):
         variant: list[Token] = []
         _emit(root, k, variant)
@@ -90,15 +95,22 @@ def _include_guard(tokens: list[Token]) -> Token | None:
     return None
 
 
-def _prune(branch: _Branch, result: Preprocessed) -> int:
-    """Drop dead branches, collect macros, mark fragment groups. Returns the variant count."""
+def _names(condition: list[Token], guard: str | None) -> list[str]:
+    return [t.text for t in condition[1:] if t.kind == "ident" and t.text not in ("defined", guard)]
+
+
+def _prune(branch: _Branch, result: Preprocessed, under: tuple, guard: str | None) -> int:
+    """Drop dead branches, collect macros, note the conditions around everything and mark
+    fragment groups. Returns the variant count."""
     count = 1
     items = []
     for item in branch.items:
         if isinstance(item, _Group):
             item.branches = [b for b in item.branches if not _is_dead(b)]
+            seen = under
             for sub in item.branches:
-                count = max(count, _prune(sub, result))
+                seen = tuple(dict.fromkeys((*seen, *_names(sub.condition, guard))))
+                count = max(count, _prune(sub, result, seen, guard))
             item.split = any(not _is_complete(b) for b in item.branches)
             if item.split:
                 count = max(count, len(item.branches) + (not item.has_else))
@@ -106,10 +118,12 @@ def _prune(branch: _Branch, result: Preprocessed) -> int:
         elif item.kind == "directive":
             macro = _macro(item.sub)
             if macro:
+                macro.under = under
                 result.macros.append(macro)
             else:
                 result.warnings.append(f"line {item.line}: #define without a name")
         else:
+            item.under = under
             items.append(item)
     branch.items = items
     return count

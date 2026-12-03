@@ -12,6 +12,7 @@ Edges point from the user to the used entity (`A -> B`: A depends on B). The imp
 | Two `#if` branches with the same key: one node, both bodies count | `uart_send(uint8_t)` (the DMA branch calls `dma_start`) |
 | Branches that open different heads and share the tail: two nodes, state restored at `#else` | `uart_read(uint32_t)` and `uart_read(void)` |
 | `#if 0` is dead code, no node | `dead_fn` |
+| What stands in an `#if` block (or has a part in one) uses the macros of its condition, an `#else` those of the earlier branches too; include guards excepted. Flags defined nowhere in the project make no edge | `USE_DMA`, `WITH_TIMEOUT` (mentions only) |
 | Comments and strings never make edges | `uart_init(1)` in a comment, `uart_send(0)` in a string |
 | Line splicing | `UART_MAX_BAUD`, `SQUARE` |
 | Header prototypes and include guards are not nodes | `uart.h` |
@@ -28,7 +29,7 @@ Edges point from the user to the used entity (`A -> B`: A depends on B). The imp
 
 ## Files
 
-- `src/`: the project. `test/`: four test cases.
+- `src/`: the project. `test/`: four test cases, started by `RUN_TEST` / `T_RUN` in `main`.
 - `expected/facts/`: what the parser says about each source file.
 - `expected/graph.json`: nodes, edges, unresolved calls.
 - `expected/test_dict.json`: test -> entities and the reverse dictionary.
@@ -45,7 +46,7 @@ Edges point from the user to the used entity (`A -> B`: A depends on B). The imp
 
 | Interface | Golden | Note |
 |---|---|---|
-| `SourceParser.parse_file(path, content)` | `expected/facts/<file>.json` | per file: entities (key, kind) and the names they mention, with argument counts; hashes and fields left at their default are left out; `tests` stays empty until test cases are built. Written from the parser's output and reviewed, so not written first like the others |
+| `SourceParser.parse_file(path, content)` | `expected/facts/<file>.json` | per file: entities (key, kind) and the names they mention, with argument counts; hashes and fields left at their default are left out; `tests` is checked by `tests/c_raw/test_discovery.py`, not here. Written from the parser's output and reviewed, so not written first like the others |
 | `CodeIndexer.build_index(facts)` | `graph.json`, `test_dict.json` | name and argument-count resolution, static-in-same-file, `unresolved`, reverse graph and dictionary are done here, not in the parser |
 | `ChangeLocator.changed_entities(old, new, diff)` | `changes.json`, `impact.json` (walk from the changed entities) | compares entity hashes of old and new facts; the diff only says which files to look at |
 | `CachedParser` | no golden: a test that the cache key (file path, content hash, parser version, config) hits and misses correctly | the path is in the key because `static` keys contain it |

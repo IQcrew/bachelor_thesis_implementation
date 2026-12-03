@@ -15,11 +15,13 @@
   {"source": "src/uart.c::helper(void)", "name": "rx_buf", "usage": "write"},
   {"source": "uart_send(uint8_t)", "name": "uint8_t", "usage": "type"},
   {"source": "uart_send(uint8_t)", "name": "dma_start", "usage": "call", "args": 1},
+  {"source": "uart_send(uint8_t)", "name": "USE_DMA", "usage": "type"},
   {"source": "uart_send(uint8_t)", "name": "UART0", "usage": "read", "member": "DATA"},
   {"source": "uart_send(uint8_t)", "name": "UART0", "usage": "write", "member": "DATA"},
   {"source": "uart_read(uint32_t)", "name": "uint32_t", "usage": "type"},
   {"source": "uart_read(uint32_t)", "name": "wait", "usage": "call", "args": 1},
   {"source": "uart_read(uint32_t)", "name": "UART0", "usage": "read", "member": "DATA"},
+  {"source": "uart_read(uint32_t)", "name": "WITH_TIMEOUT", "usage": "type"},
   {"source": "uart_init(uint32_t)", "name": "uint32_t", "usage": "type"},
   {"source": "uart_init(uint32_t)", "name": "UART_ENABLE", "usage": "call", "args": 1},
   {"source": "uart_init(uint32_t)", "name": "UART0", "usage": "read"},
@@ -30,7 +32,8 @@
   {"source": "UART0_IRQHandler(void)", "name": "rx_buf", "usage": "write"},
   {"source": "UART0_IRQHandler(void)", "name": "uint8_t", "usage": "read"},
   {"source": "UART0_IRQHandler(void)", "name": "UART0", "usage": "read", "member": "DATA"},
-  {"source": "uart_read(void)", "name": "UART0", "usage": "read", "member": "DATA"}
+  {"source": "uart_read(void)", "name": "UART0", "usage": "read", "member": "DATA"},
+  {"source": "uart_read(void)", "name": "WITH_TIMEOUT", "usage": "type"}
  ],
  "tests": [],
  "warnings": []

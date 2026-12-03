@@ -146,7 +146,7 @@ class HashTest(unittest.TestCase):
     def test_same_key_in_two_branches_is_one_entity(self):
         found = facts("#ifdef A\nvoid f(void) { g(); }\n#else\nvoid f(void) { h(); }\n#endif\n")
         self.assertEqual([e.key for e in found.entities], ["f(void)"])
-        self.assertEqual({m.name for m in found.mentions}, {"g", "h"})
+        self.assertEqual({m.name for m in found.mentions}, {"g", "h", "A"})
 
     def test_macro_hash(self):
         a = self.hashes("#define N 1\n")

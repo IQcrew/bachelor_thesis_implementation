@@ -1,9 +1,14 @@
 from typing import Protocol
 
-from ..types import ChangeTags, Diff, SourceFile, TagSet, TestCase
+from ..types import ChangeTags, Diff, SourceFile, TagSet, TestCase, TestTags
 from .base import Module
+from .errors import ModuleError
 
 VERSION = 1
+
+
+class LlmError(ModuleError):
+    """The model cannot be reached, or gave no usable answer."""
 
 
 class LlmClient(Module, Protocol):
@@ -18,7 +23,8 @@ class Tagger(Module, Protocol):
     def tag_change(self, diff: Diff, tagset: TagSet) -> ChangeTags:
         """With the "no functional change" flag."""
 
-    def tag_test(self, test: TestCase, source: str, tagset: TagSet) -> list[str]: ...
+    def tag_test(self, test: TestCase, source: str, tagset: TagSet) -> TestTags:
+        """Tags of the set, and suggestions for tags it lacks."""
 
 
 class TagSetDrafter(Module, Protocol):

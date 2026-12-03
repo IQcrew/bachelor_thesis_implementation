@@ -47,6 +47,7 @@ class Modules:
     change_gate: str | None = None
     evaluator: str | None = None
     report: str | None = None
+    snapshots: str | None = None
 
 
 @dataclass
@@ -84,6 +85,21 @@ class CampaignConfig:
 
 
 @dataclass
+class LlmSettings:
+    """The optional [llm] section: where the local model server is."""
+    url: str = "http://127.0.0.1:8080"
+    model: str = ""             # for a server with several models (Ollama); llama-server needs none
+    timeout_s: float = 600.0
+
+
+@dataclass
+class SnapshotSettings:
+    """The optional [snapshots] section: what each step of the latest runs produced."""
+    keep: int = 10              # runs kept; 0 = no snapshots
+    path: str = "intermediates"
+
+
+@dataclass
 class Config:
     project: Project
     modules: Modules
@@ -91,6 +107,8 @@ class Config:
     history: HistorySettings
     risk: RiskSettings
     campaign: CampaignConfig
+    llm: LlmSettings = field(default_factory=LlmSettings)
+    snapshots: SnapshotSettings = field(default_factory=SnapshotSettings)
     workspace: Path = field(default=Path("."))
 
     def resolve(self, text: str) -> Path:
@@ -111,9 +129,11 @@ def load_config(workspace: Path | str) -> Config:
     sections = {f.name: f.type for f in fields(Config) if f.name != "workspace"}
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8-sig"))
-        if set(raw) != set(sections):
-            raise ValueError(f"expected the sections {sorted(sections)}, got {sorted(raw)}")
-        config = Config(**{name: from_dict(cls, raw[name]) for name, cls in sections.items()},
+        optional = {"llm", "snapshots"}
+        required = set(sections) - optional
+        if not required <= set(raw) <= set(sections):
+            raise ValueError(f"expected the sections {sorted(required)} and optionally {sorted(optional)}, got {sorted(raw)}")
+        config = Config(**{name: from_dict(sections[name], data) for name, data in raw.items()},
                         workspace=workspace)
         _check(config)
     except (OSError, ValueError) as error:
@@ -127,6 +147,8 @@ def _check(config: Config) -> None:
         raise ValueError(f"[history] active = {config.history.active!r} is not one of {names}")
     if not set(config.project.register_block_forms) <= {"cast", "address"}:
         raise ValueError("[project] register_block_forms may hold cast and address")
+    if config.snapshots.keep < 0:
+        raise ValueError("[snapshots] keep must be 0 or more")
     c = config.campaign
     if not 0 <= c.theta_lo <= c.theta_hi <= 1:
         raise ValueError("[campaign] needs 0 <= theta_lo <= theta_hi <= 1")

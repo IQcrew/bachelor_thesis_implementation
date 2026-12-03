@@ -1,0 +1,395 @@
+"""`tsel evaluate`: train on the older commits of main, measure on the newest ones, and compare
+settings and baselines on the same changes.
+
+- The commits of main with recorded runs are split in time: the last `test_share` is held out.
+  Nothing before it is counted, so a warm-up is never in a metric.
+- The held-out part is one block, or `blocks` consecutive ones (rolling evaluation, for histories
+  whose failures a single split misses). Each block's model is trained once, on the inputs each
+  earlier commit had at its time; the results of all blocks are pooled.
+- The history inputs of a held-out change use the real runs of all earlier commits.
+- Simulated changes are training rows only. Their runs are never history, and only those made
+  from a training commit are used.
+- Nothing of the workspace changes except its cache and the report.
+
+The settings compared are in `COMPARISONS`. They are measured on the held-out commits, so a
+default chosen from them is tuned on the data it is reported on.
+"""
+import dataclasses
+import random
+from collections.abc import Callable
+from pathlib import Path
+from statistics import median
+
+from ..ports.history import HistorySource
+from ..types import (Campaign, CampaignSettings, ChangeResult, CommitRecord, FeatureTable,
+                     MethodResult, Round, TrainingSet)
+from .common import parent_of
+from .experiment import Experiment
+from .samples import Sample, collect, inputs, older
+
+SIM_WEIGHT = 0.5                # of a simulated row, a real one weighs 1
+LITTLE_RUNS = 20                # min_runs of the little-history variants (README: first value to try)
+BASELINES = (("random", "random", 10), ("failure rate", "failure_rate", 1),
+             ("most recent failure", "recent_failure", 1), ("shortest first", "shortest_first", 1))
+
+
+@dataclasses.dataclass(frozen=True)
+class Setting:
+    """One way to run the tool; None = as the workspace says."""
+    risk: str = "xgboost"
+    little: str = "bypass"
+    min_runs: int | None = None
+    min_failures: int | None = None
+    class_weight: str = "none"
+    without: tuple = ()             # inputs left out of the model, by the start of their name
+    sim_share: float = 0.0
+    sim_weight: float = SIM_WEIGHT
+    theta_lo: float | None = None
+    fixed_only: bool = False        # no model: the fixed score for every test
+
+
+HISTORY_COLUMNS = ("failure_rate", "runs_last", "commits_since", "history_runs")
+GRAPH_COLUMNS = ("static_path", "distance", "tree_size", "max_outdegree", "paths", "interface_paths")
+COMPARISONS = {
+    "min_failures": [(f"min_failures = {n}", Setting(min_failures=n)) for n in (0, 5, 10, 20, 50)],
+    "theta_lo": [(f"theta_lo = {v:g}", Setting(theta_lo=v)) for v in (0.01, 0.001, 0.0001, 0.0)],
+    "little_history": (
+        [(f"xgboost, {v}", Setting(little=v, min_runs=LITTLE_RUNS))
+         for v in ("bypass", "empty", "median", "mean")]
+        + [(f"logreg, {v}", Setting("logreg", v, LITTLE_RUNS)) for v in ("bypass", "median", "mean")]),
+    "inputs": [("all inputs", Setting()), ("without history", Setting(without=HISTORY_COLUMNS)),
+               ("without static graph", Setting(without=GRAPH_COLUMNS)),
+               ("balanced class weight", Setting(class_weight="balanced"))],
+}
+SIMULATED = ((0.0, SIM_WEIGHT), (0.1, SIM_WEIGHT), (0.25, SIM_WEIGHT), (0.5, SIM_WEIGHT),
+             (0.25, 1.0), (0.5, 1.0))
+EXPLORATION = (0.0, 0.05, 0.1, 0.2)
+
+
+def split_commits(commits: list, test_share: float) -> tuple[list, list]:
+    if not 0 < test_share < 1:
+        raise ValueError(f"the held-out share must be between 0 and 1, not {test_share}")
+    at = len(commits) - max(1, round(len(commits) * test_share))
+    if at < 1:
+        raise ValueError(f"{len(commits)} commits with runs are too few to split")
+    return commits[:at], commits[at:]
+
+
+def split_blocks(commits: list, test_share: float, blocks: int) -> list[tuple[list, list]]:
+    """The held-out commits cut into `blocks` consecutive parts: (all commits before, the part)."""
+    training, held_out = split_commits(commits, test_share)
+    if not 1 <= blocks <= len(held_out):
+        raise ValueError(f"the blocks must be between 1 and the {len(held_out)} held-out commits, not {blocks}")
+    ends = [len(training) + len(held_out) * i // blocks for i in range(blocks + 1)]
+    return [(commits[:a], commits[a:b]) for a, b in zip(ends, ends[1:])]
+
+
+def new_failures(commits: list[dict]) -> list[set]:
+    """commits: per commit test -> failed. The failing tests that did not fail at their last run."""
+    last, found = {}, []
+    for outcomes in commits:
+        found.append({test for test, failed in outcomes.items() if failed and not last.get(test)})
+        last.update(outcomes)
+    return found
+
+
+def pick_simulated(pool: list[dict], train_commits: set, n_real: int, share: float,
+                   seed: int = 1) -> list[dict]:
+    """So many changes made from training commits that they are `share` of real + simulated, as
+    far as there are (the rule of examples/tools/simulate/sample.py)."""
+    if not 0 <= share < 1:
+        raise ValueError(f"the simulated share must be at least 0 and below 1, not {share}")
+    eligible = [e for e in pool if e["simulated"]["source_commit"] in train_commits]
+    wanted = min(round(share * n_real / (1 - share)), len(eligible))
+    chosen = set(random.Random(seed).sample(range(len(eligible)), wanted))
+    return [e for i, e in enumerate(eligible) if i in chosen]
+
+
+def evaluate(exp: Experiment, history: HistorySource, simulated: list[tuple[dict, CommitRecord]],
+             out: Path, test_share: float = 0.2, budgets: tuple = (5, 10, 20, 50),
+             budget: float = 20, blocks: int = 1,
+             progress: Callable[[str], None] = lambda text: None) -> str:
+    """simulated: (entry of the file, its record). budgets, budget: percent of the median time of
+    all tests of a training commit. Returns a line saying what was evaluated."""
+    data = _Data(exp, history, simulated, test_share, blocks, progress)
+    shared = _Shared()
+    parts = [_Evaluation(exp, data, fold, shared, budget, progress).run(budgets) for fold in data.folds]
+    pooled = parts[0]
+    for part in parts[1:]:
+        for result, more in zip(pooled, part):
+            result.changes += more.changes
+    labels = {_asked(*sim): data.sim_label(*sim) for sim in SIMULATED}
+    for result in pooled:
+        if result.table == "simulated":
+            name, asked = result.method.split(", ", 1)
+            result.method = f"{name}, {labels[asked]}"
+    exp.report.write(pooled, out)
+    return data.summary(budget)
+
+
+def _asked(share: float, weight: float) -> str:
+    return f"{share:.0%} asked, weight {weight:g}"
+
+
+@dataclasses.dataclass
+class _Fold:
+    train: list[Sample]
+    test: list[Sample]
+    picked: dict[float, list[dict]]         # simulated share -> entries used for training
+    full_time: float                        # median time of all tests of a training commit
+
+
+class _Shared:
+    """What the blocks of one evaluation share: input tables and the exploration loops."""
+
+    def __init__(self):
+        self.train_tables, self.test_tables = {}, {}
+        self.recorded: dict[tuple, tuple] = {}      # (share, seed) -> (runs recorded, dice)
+
+
+class _Data:
+    """The samples: training, held-out and simulated changes, and the folds made of them."""
+
+    def __init__(self, exp, history, simulated, test_share, blocks, progress):
+        tools = exp.tools
+        records = {r.commit: r for r in history.commits() if r.runs}
+        main = tools.vcs.main_commits(tools.main_branch)
+        position = {c.sha: i for i, c in enumerate(main)}
+        shas = [c.sha for c in main]
+        commits = [c for c in main if c.sha in records]
+        splits = split_blocks(commits, test_share, blocks)
+        # Real runs in time order: the history every held-out change sees.
+        self.runs = sorted((dataclasses.replace(run, date=c.date) for c in commits
+                            for run in records[c.sha].runs), key=lambda r: r.date)
+        pool = [entry for entry, _ in simulated]
+        records_sim = {entry["sha"]: record for entry, record in simulated}
+        picks = [{share: pick_simulated(pool, {c.sha for c in training}, len(training), share)
+                  for share, _ in SIMULATED} for training, _ in splits]
+        wanted = {e["sha"]: e for picked in picks for chosen in picked.values() for e in chosen}
+        samples = {}
+        for number, commit in enumerate(commits):
+            progress(f"inputs of commit {number + 1}/{len(commits)}")
+            outcomes = [dataclasses.replace(r, date=commit.date) for r in records[commit.sha].runs]
+            samples[commit.sha] = collect(exp, parent_of(commit), commit.sha, outcomes,
+                                          shas[:position[commit.sha]])
+        self.sim: dict[str, Sample] = {}
+        for number, (sha, entry) in enumerate(wanted.items()):
+            progress(f"inputs of simulated change {number + 1}/{len(wanted)}")
+            at = position[entry["simulated"]["source_commit"]]
+            date = main[at].date
+            outcomes = [dataclasses.replace(r, date=date) for r in records_sim[sha].runs]
+            self.sim[sha] = collect(exp, entry["parent"], sha, outcomes, shas[:at], date=date)
+        self.folds = []
+        for (training, block), picked in zip(splits, picks):
+            train = [samples[c.sha] for c in training]
+            self.folds.append(_Fold(train, [samples[c.sha] for c in block], picked, median(
+                sum(r.duration_s or 0.0 for r in s.outcomes) for s in train)))
+        failed = []
+        for commit in commits:
+            outcomes = {}
+            for run in records[commit.sha].runs:
+                outcomes[run.test] = outcomes.get(run.test, False) or run.outcome == "failed"
+            failed.append(outcomes)
+        self.new = dict(zip((c.sha for c in commits), new_failures(failed)))
+
+    def sim_label(self, share: float, weight: float) -> str:
+        counts = [len(f.picked[share]) for f in self.folds]
+        used = sum(counts) / (sum(counts) + sum(len(f.train) for f in self.folds))
+        many = f"{counts[0]}" if len(counts) == 1 else f"{min(counts)} to {max(counts)} per block"
+        return f"{share:.0%} asked, {used:.0%} used ({many}), weight {weight:g}"
+
+    def summary(self, budget) -> str:
+        test = [s for f in self.folds for s in f.test]
+
+        def failures(samples):
+            return sum(r.outcome == "failed" for s in samples for r in s.outcomes)
+
+        if len(self.folds) == 1:
+            split = f"{len(self.folds[0].train)} training and {len(test)} held-out commits"
+        else:
+            split = (f"{len(self.folds)} blocks over the last {len(test)} commits (first one trained on "
+                     f"{len(self.folds[0].train)}), failures per block "
+                     + " ".join(str(failures(f.test)) for f in self.folds))
+        return (f"{split}, {failures(test)} failures held out "
+                f"({sum(len(self.new[s.commit]) for s in test)} new), "
+                f"{sum(any(r.outcome == 'failed' for r in s.outcomes) for s in test)} failing commits, "
+                f"{len(self.sim)} simulated changes; budget {budget:g} % = "
+                + " to ".join(dict.fromkeys(
+                    f"{t * budget / 100:.3g}" for t in sorted(
+                        (min(f.full_time for f in self.folds), max(f.full_time for f in self.folds))))) + " s")
+
+
+class _Evaluation:
+    """Every method and setting on the held-out commits of one block."""
+
+    def __init__(self, exp: Experiment, data: _Data, fold: _Fold, shared: _Shared, budget: float, progress):
+        self.exp, self.data, self.fold, self.shared = exp, data, fold, shared
+        self.budget, self.progress = budget, progress
+        self._models = {}
+
+    def run(self, budgets) -> list[MethodResult]:
+        results = []
+
+        def add(table, method, changes, repeats=1):
+            self.progress(f"{table}: {method}")
+            results.append(MethodResult(table, method, changes, repeats))
+
+        model, logreg, fixed = Setting(), Setting("logreg"), Setting(fixed_only=True)
+        add("methods", "run all", self.baseline("run_all", 1, self.budget))
+        add("methods", "model (xgboost)", self.tool(model, self.budget))
+        add("methods", "model (logreg)", self.tool(logreg, self.budget))
+        add("methods", "fixed score only", self.tool(fixed, self.budget))
+        for label, name, seeds in BASELINES:
+            add("methods", label, self.baseline(name, seeds, self.budget), seeds)
+        for share in budgets:
+            add("budget", f"{share:g} %: model", self.tool(model, share))
+            add("budget", f"{share:g} %: fixed score only", self.tool(fixed, share))
+            for label, name, seeds in BASELINES[:2]:
+                add("budget", f"{share:g} %: {label}", self.baseline(name, seeds, share), seeds)
+        for table, settings in COMPARISONS.items():
+            for label, setting in settings:
+                add(table, label, self.tool(setting, self.budget))
+        for share, weight in SIMULATED:
+            label = _asked(share, weight)       # evaluate() adds how many were used
+            for setting in (model, logreg):
+                add("simulated", f"{setting.risk}, {label}",
+                    self.tool(dataclasses.replace(setting, sim_share=share, sim_weight=weight), self.budget))
+        add("exploration", "all tests recorded", self.tool(model, self.budget))
+        for share in EXPLORATION:
+            seeds = 3 if share else 1
+            changes = [c for seed in range(seeds) for c in self.tool(model, self.budget, share, seed)]
+            add("exploration", f"only chosen runs + {share:.0%} random", changes, seeds)
+        return results
+
+    # Training
+
+    def _min_runs(self, setting: Setting) -> int:
+        return self.exp.min_runs if setting.min_runs is None else setting.min_runs
+
+    def _history(self, setting: Setting):
+        return self.exp.history(setting.little, self._min_runs(setting))
+
+    def _table(self, cache: dict, setting: Setting, sample: Sample) -> FeatureTable:
+        """The inputs of a sample under the history variant; kept, as many settings share them."""
+        key = (setting.little, self._min_runs(setting), sample.commit)
+        if key not in cache:
+            cache[key] = inputs(self.exp, sample, self._history(setting),
+                                older(self.data.runs, sample.context.head.date))
+        return cache[key]
+
+    def _training_set(self, setting: Setting, samples: list[Sample]) -> TrainingSet:
+        rounds = [Round(s.commit, s.context.head.date,
+                        features=self._table(self.shared.train_tables, setting, s))
+                  for s in samples if s.tests]
+        return self.exp.tools.training_set.build(rounds, [run for s in samples for run in s.outcomes])
+
+    def model(self, setting: Setting):
+        """(model module, bytes), or None without training rows."""
+        key = (setting.risk, setting.little, self._min_runs(setting), setting.class_weight, setting.without,
+               setting.sim_share, setting.sim_weight if setting.sim_share else 0)
+        if key not in self._models:
+            data = self._training_set(setting, self.fold.train)
+            sims = [self.data.sim[e["sha"]] for e in self.fold.picked.get(setting.sim_share, [])]
+            if sims:
+                data = _with(data, self._training_set(setting, sims), setting.sim_weight)
+            if not data.labels:
+                self._models[key] = None
+            else:
+                columns = [c for c in data.rows.columns if not c.startswith(setting.without)] \
+                    if setting.without else None
+                module = self.exp.risk(setting.risk, columns, setting.class_weight)
+                self._models[key] = (module, module.train(data.rows, data.labels, data.weights))
+        return self._models[key]
+
+    # Held-out changes
+
+    def tool(self, setting: Setting, share: float, explore: float | None = None, seed: int = 0) -> list:
+        """The tool on every held-out change. explore: None = every test of every commit is recorded;
+        otherwise only what ran because the tool chose it, plus this random share of all tests, and
+        only the latter counts for the history."""
+        exp, tools = self.exp, self.exp.tools
+        trained = None if setting.fixed_only else self.model(setting)
+        min_failures = exp.min_failures if setting.min_failures is None else setting.min_failures
+        gate = exp.gate(setting.little, self._min_runs(setting), min_failures)
+        settings = CampaignSettings(
+            tools.settings.theta_lo if setting.theta_lo is None else setting.theta_lo,
+            tools.settings.theta_hi)
+        budget = self.fold.full_time * share / 100
+        if explore is None:
+            recorded, dice = self.data.runs, None
+        else:       # the loop goes on from block to block
+            if (explore, seed) not in self.shared.recorded:
+                first = self.fold.test[0].context.head.date
+                self.shared.recorded[explore, seed] = (list(older(self.data.runs, first)), random.Random(seed))
+            recorded, dice = self.shared.recorded[explore, seed]
+        changes = []
+        for sample in self.fold.test:
+            past = older(recorded, sample.context.head.date)
+            ids = [x.id for x in sample.tests]
+            risks, durations = {}, {}
+            if ids:
+                if explore is None:
+                    table = self._table(self.shared.test_tables, setting, sample)
+                else:
+                    table = inputs(exp, sample, self._history(setting), past)
+                durations = tools.durations.durations(ids, past)
+                with_history, without = gate.split(ids, past)
+                if trained is None:
+                    with_history, without = [], ids
+                predicted = {}
+                if with_history:
+                    rows = dict(zip(table.tests, table.values))
+                    predicted = trained[0].predict(trained[1], FeatureTable(
+                        table.columns, with_history, [rows[x] for x in with_history]))
+                risks = tools.risk_merger.merge(predicted, {x: sample.scores[x] for x in without})
+            campaign = Campaign([], budget) if sample.no_change else \
+                tools.campaign.build(risks, durations, budget, settings)
+            # every test in the order the tool would run them, for APFDc
+            order = tools.campaign.build(risks, durations, float("inf"), CampaignSettings(0.0, 1.0))
+            if explore is not None:
+                extra = {x for x in ids if dice.random() < explore}
+                ran = {i.test for i in campaign.items} | extra
+                recorded += [dataclasses.replace(r, selected_by_tool=r.test not in extra)
+                             for r in sample.outcomes if r.test in ran]
+                recorded.sort(key=lambda r: r.date)
+                campaign = Campaign([i for i in order.items if i.test in ran], budget)
+            changes.append(self.measure(sample, campaign, order))
+        return changes
+
+    def baseline(self, name: str, seeds: int, share: float) -> list:
+        budget = self.fold.full_time * share / 100
+        changes = []
+        for seed in range(seeds):
+            chooser = self.exp.baseline(name, seed)
+            for sample in self.fold.test:
+                past = older(self.data.runs, sample.context.head.date)
+                durations = self.exp.tools.durations.durations([x.id for x in sample.tests], past) \
+                    if sample.tests else {}
+                context = dataclasses.replace(sample.context, runs=past)
+                campaign = chooser.choose(context, sample.tests, durations, budget)
+                order = chooser.choose(context, sample.tests, durations, float("inf"))
+                changes.append(self.measure(sample, campaign, order))
+        return changes
+
+    def measure(self, sample: Sample, campaign: Campaign, order: Campaign) -> ChangeResult:
+        judge = self.exp.evaluator.evaluate
+        new = self.data.new[sample.commit]
+        only_new = [r for r in sample.outcomes if r.outcome != "failed" or r.test in new]
+        only_repeat = [r for r in sample.outcomes if r.outcome != "failed" or r.test not in new]
+        return ChangeResult(sample.commit, judge(campaign, sample.outcomes), judge(campaign, only_new),
+                            judge(campaign, only_repeat),
+                            float(sum(r.duration_s or 0.0 for r in sample.outcomes)),
+                            judge(order, sample.outcomes).apfdc)
+
+
+def _with(data: TrainingSet, more: TrainingSet, weight: float) -> TrainingSet:
+    """The rows of `more` added to `data`, their weights scaled."""
+    if not data.labels:
+        return TrainingSet(more.rows, more.labels, [w * weight for w in more.weights])
+    if not more.labels:
+        return data
+    place = {column: i for i, column in enumerate(more.rows.columns)}
+    rows = FeatureTable(data.rows.columns, data.rows.tests + more.rows.tests, data.rows.values + [
+        [values[place[c]] if c in place else None for c in data.rows.columns] for values in more.rows.values])
+    return TrainingSet(rows, data.labels + more.labels,
+                       data.weights + [w * weight for w in more.weights])

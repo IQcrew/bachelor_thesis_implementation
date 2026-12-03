@@ -3,6 +3,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from tsel import registry
 from tsel.config import ConfigError, load_config
@@ -143,12 +144,14 @@ class BuildFromSettingsTest(unittest.TestCase):
         self.assertEqual(registry.build("features", self.config, name="fake").name, "fake")
 
     def test_module_that_is_not_there_yet(self):
-        with self.assertRaisesRegex(ValueError, "xgboost"):
-            registry.build("risk", self.config)
+        with mock.patch.dict(registry.MODULES["risk"], clear=True):
+            with self.assertRaisesRegex(ValueError, "xgboost"):
+                registry.build("risk", self.config)
 
     def test_default_where_the_settings_name_none(self):
-        with self.assertRaisesRegex(ValueError, "min_runs"):
-            registry.build("history_gate", self.config)
+        with mock.patch.dict(registry.MODULES["history_gate"], clear=True):
+            with self.assertRaisesRegex(ValueError, "min_runs"):        # the default is asked for
+                registry.build("history_gate", self.config)
         self.assertEqual(registry.build("locator", self.config).name, "by_hash")
         registry.MODULES["locator"]["fake"] = "tests.fakes:FakeFeatures"
         self.addCleanup(registry.MODULES["locator"].pop, "fake")

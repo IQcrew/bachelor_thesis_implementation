@@ -1,6 +1,6 @@
 """Walk the reverse graph of a CodeIndex from changed entities to the tests that reach them.
 
-Not a module of its own: the static_graph feature provider will be built on it.
+Not a module of its own: the static_graph feature provider is built on it.
 """
 from collections import deque
 from dataclasses import dataclass
@@ -14,19 +14,24 @@ class Reach:
     paths: int             # different paths; a cycle counts as one point
 
 
-def impact(index: CodeIndex, changed: list[str]) -> dict[TestId, Reach]:
-    """The tests that reach any of the changed entities (keys)."""
+def walk(index: CodeIndex, changed: list[str]) -> dict[str, int]:
+    """The changed entities (distance 1) and all that depend on them -> entities on the shortest path."""
     known = {e.key for e in index.entities}
-    starts = [k for k in dict.fromkeys(changed) if k in known]
-    distance = {k: 1 for k in starts}
-    queue = deque(starts)
+    distance = {k: 1 for k in changed if k in known}
+    queue = deque(distance)
     while queue:
         key = queue.popleft()
         for user in index.referenced_by.get(key, ()):
             if user not in distance:
                 distance[user] = distance[key] + 1
                 queue.append(user)
+    return distance
 
+
+def impact(index: CodeIndex, changed: list[str]) -> dict[TestId, Reach]:
+    """The tests that reach any of the changed entities (keys)."""
+    distance = walk(index, changed)
+    starts = [k for k, d in distance.items() if d == 1]
     component, order = _components(distance, index.referenced_by)
     paths = [0] * len(order)
     for key in starts:

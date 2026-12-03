@@ -1,9 +1,10 @@
-"""How registers and interrupt handlers are recognised. These are project conventions."""
+"""How registers, interrupt handlers and test runs are recognised. These are project conventions."""
 from fnmatch import fnmatchcase
 
 ISR_PATTERNS = ("*_IRQHandler",)
 ISR_WORDS = {"__interrupt", "__irq", "interrupt"}
 REGISTER_BLOCK_FORMS = ("cast",)       # cast: ((T *)ADDR)    address: (&object)
+TEST_RUN_MACROS = ("RUN_TEST", "T_RUN")     # Unity, the framework of rtdrive
 
 _PRIMITIVE = {"void", "char", "short", "int", "long", "float", "double", "signed", "unsigned"}
 

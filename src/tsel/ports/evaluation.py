@@ -1,10 +1,10 @@
 from pathlib import Path
 from typing import Protocol
 
-from ..types import Campaign, ChangeContext, Metrics, TestCase, TestId, TestRun
+from ..types import Campaign, ChangeContext, MethodResult, Metrics, TestCase, TestId, TestRun
 from .base import Module
 
-VERSION = 1
+VERSION = 2
 
 
 class Evaluator(Module, Protocol):
@@ -23,4 +23,4 @@ class Baseline(Module, Protocol):
 class Report(Module, Protocol):
     """Present results."""
 
-    def write(self, results: list[Metrics], folder: Path) -> None: ...
+    def write(self, results: list[MethodResult], folder: Path) -> None: ...

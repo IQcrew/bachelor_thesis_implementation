@@ -96,7 +96,7 @@ class FakeTagger(Fake):
         return t.ChangeTags([tag.name for tag in tagset.tags][:1], not diff.files)
 
     def tag_test(self, test, source, tagset):
-        return [tag.name for tag in tagset.tags if tag.name in source]
+        return t.TestTags([tag.name for tag in tagset.tags if tag.name in source])
 
 
 class FakeDrafter(Fake):

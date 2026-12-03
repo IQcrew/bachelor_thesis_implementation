@@ -1,0 +1,7 @@
+{
+  "full_run": true,
+  "runs": [
+    { "test": "test/pwm/test_pwm.c::test_duty_cycle", "outcome": "passed", "duration_s": 12.4 },
+    { "test": "test/adc/test_adc.c::test_dma_read", "outcome": "failed", "duration_s": 48.0 }
+  ]
+}
