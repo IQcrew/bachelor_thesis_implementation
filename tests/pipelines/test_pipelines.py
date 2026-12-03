@@ -3,6 +3,7 @@ import unittest
 
 from tsel import types as t
 from tsel.modules.catalog.sync import Sync
+from tsel.modules.features.input_transform import NoTransform
 from tsel.pipelines.add_tests import add_tests
 from tsel.pipelines.import_history import import_history
 from tsel.pipelines.replay import replay
@@ -59,7 +60,8 @@ def make_tools(vcs=None):
     return Tools(
         vcs=vcs or make_vcs(), parser=fakes.FakeParser(), indexer=fakes.FakeIndexer(),
         locator=fakes.FakeLocator(), tagger=None, features=[fakes.FakeFeatures()],
-        input_builder=fakes.FakeInputBuilder(), durations=fakes.FakeDurations(),
+        input_builder=fakes.FakeInputBuilder(), input_transform=NoTransform(),
+        transform_by_name=lambda name: NoTransform(), durations=fakes.FakeDurations(),
         history_gate=fakes.FakeHistoryGate(), risk=fakes.FakeRisk(),
         risk_by_name=lambda name: fakes.FakeRisk(), cold_start=fakes.FakeColdStart(),
         risk_merger=fakes.FakeMerger(), change_gate=fakes.FakeChangeGate(),

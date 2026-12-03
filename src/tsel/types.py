@@ -147,12 +147,14 @@ class TagSet(Data):
 class TestTags(Data):
     tags: list[str] = field(default_factory=list)          # names from the tag set
     suggested: list[Tag] = field(default_factory=list)     # not in the set, for a person to approve
+    slight: list[str] = field(default_factory=list)        # of tags: only slightly touched (half)
 
 
 @dataclass
 class ChangeTags(Data):
-    tags: list[str] = field(default_factory=list)
+    tags: list[str] = field(default_factory=list)          # every tag the change touches
     no_functional_change: bool = False
+    slight: list[str] = field(default_factory=list)        # of tags: only slightly touched (half)
 
 
 @dataclass
@@ -167,6 +169,7 @@ class TestCase(Data):
     description: str = ""
     active: bool = True
     suggested_tags: list[Tag] = field(default_factory=list)    # wait for a developer's approval
+    slight: list[str] = field(default_factory=list)         # of tags: only slightly touched (half)
 
     def __post_init__(self):
         if self.tagged_by not in ("llm", "person"):
@@ -253,6 +256,7 @@ class ModelMeta(Data):
     trained_on: str | None = None           # commit
     features: list[str] = field(default_factory=list)
     history_variant: str = ""
+    input_transform: str = "none"           # applied to the rows it learned from, and to predict
 
 
 @dataclass

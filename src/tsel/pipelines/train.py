@@ -3,6 +3,7 @@ import dataclasses
 
 from ..ports.snapshot import SnapshotRun
 from ..types import ModelMeta
+from .common import training_rounds
 from .simulated import add_simulated
 from .tools import Tools
 
@@ -14,7 +15,8 @@ def train(tools: Tools) -> str | None:
 
 
 def train_step(tools: Tools, run: SnapshotRun) -> str | None:
-    data = tools.training_set.build(tools.store.rounds(), tools.store.runs())
+    data = tools.training_set.build(training_rounds(tools.input_transform, tools.store.rounds()),
+                                    tools.store.runs())
     if not data.labels:
         return None
     if tools.simulated:
@@ -23,7 +25,8 @@ def train_step(tools: Tools, run: SnapshotRun) -> str | None:
     blob = tools.risk.train(data.rows, data.labels, data.weights, tools.base_model)
     state = tools.store.state()
     meta = ModelMeta(tools.risk.name, tools.risk.version, state.last_analyzed_commit,
-                     list(tools.risk.feature_names or data.rows.columns), tools.history_variant)
+                     list(tools.risk.feature_names or data.rows.columns), tools.history_variant,
+                     tools.input_transform.name)
     version = tools.store.put_model(blob, run.step("model_meta", meta))
     state = dataclasses.replace(state, current_model=version)
     tools.store.set_state(run.step("state", state))

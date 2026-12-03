@@ -33,7 +33,8 @@ class Sync:
             new = entry or TestCase(test.id, test.name, test.file)
             if self.tagger and tagset.tags and new.tagged_by == "llm" and (entry is None or edited):
                 tags = self.tagger.tag_test(new, self.sources.get(test.file, ""), tagset)
-                new = dataclasses.replace(new, tags=tags.tags, suggested_tags=tags.suggested)
+                new = dataclasses.replace(new, tags=tags.tags, slight=tags.slight,
+                                          suggested_tags=tags.suggested)
             new = dataclasses.replace(new, active=True)
             if new != entry:
                 changed.append(new)

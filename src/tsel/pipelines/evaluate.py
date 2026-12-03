@@ -20,10 +20,11 @@ from collections.abc import Callable
 from pathlib import Path
 from statistics import median
 
+from ..modules.campaign.threshold_budget import ThresholdBudget
 from ..ports.history import HistorySource
 from ..types import (Campaign, CampaignItem, CampaignSettings, ChangeResult, CommitRecord, FeatureTable,
                      MethodResult, Round, SimulatedChange, TrainingSet)
-from .common import parent_of
+from .common import parent_of, training_rounds
 from .experiment import Experiment
 from .fractions import FRACTIONS, by_count, by_time
 from .samples import Sample, collect, inputs, older
@@ -47,8 +48,11 @@ class Setting:
     sim_share: float = 0.0
     sim_weight: float = SIM_WEIGHT
     theta_lo: float | None = None
+    theta_hi: float | None = None
+    campaign: tuple = ()            # ThresholdBudget settings as (name, value) pairs; () = as the workspace says
     fixed_only: bool = False        # no model: the fixed score for every test
     reach: str = ""                 # also run what the graph reaches: union | within (the budget)
+    transform: str | None = None    # the InputTransform of the model inputs
 
 
 HISTORY_COLUMNS = ("failure_rate", "runs_last", "commits_since", "history_runs")
@@ -64,6 +68,34 @@ COMPARISONS = {
                ("without static graph", Setting(without=GRAPH_COLUMNS)),
                ("balanced class weight", Setting(class_weight="balanced"))],
 }
+# How the campaign builder ranks the tests (the model and everything else as the workspace says).
+# "linear" is the rule up to now. The thresholds are those of the workspace unless a row says so.
+COMPARISONS["campaign_score"] = [
+    ("linear (risk / duration)", Setting()),
+    ("risk / duration^0.75", Setting(campaign=(("score", "duration_power"), ("exponent", 0.75)))),
+    ("risk / duration^0.5", Setting(campaign=(("score", "duration_power"), ("exponent", 0.5)))),
+    ("risk / duration^0.25", Setting(campaign=(("score", "duration_power"), ("exponent", 0.25)))),
+    ("risk only (duration^0)", Setting(campaign=(("score", "duration_power"), ("exponent", 0.0)))),
+    ("risk^2 / duration", Setting(campaign=(("score", "risk_power"), ("exponent", 2.0)))),
+    ("risk^3 / duration", Setting(campaign=(("score", "risk_power"), ("exponent", 3.0)))),
+    ("-ln(1 - risk) / duration", Setting(campaign=(("score", "hazard"),))),
+    ("-ln(1 - risk) / duration^0.5", Setting(campaign=(("score", "hazard"), ("exponent", 0.5)))),
+    ("linear, always run risk >= 0.5", Setting(theta_hi=0.5)),
+    ("linear, always run risk >= 0.3", Setting(theta_hi=0.3)),
+    ("linear, risk >= 0.3 may stretch the budget by 50 %",
+     Setting(campaign=(("stretch", 0.5), ("stretch_risk", 0.3)))),
+    ("risk / duration^0.5, risk >= 0.3 may stretch by 50 %",
+     Setting(campaign=(("score", "duration_power"), ("exponent", 0.5), ("stretch", 0.5), ("stretch_risk", 0.3)))),
+]
+# The Google pre-processing off and on, as the template sets the rest (simulated failures,
+# min_failures 10, theta_lo 0.001) and with no threshold, where only the model's order counts.
+_TRANSFORMS = (("raw", "none"), ("per-commit log z-score", "commit_log_zscore"))
+COMPARISONS["preprocessing"] = [
+    (f"{risk}, {label}{situation}", Setting(risk, transform=name, **values))
+    for situation, values in ((", usual thresholds", dict(sim_share=0.25, min_failures=10, theta_lo=0.001)),
+                              (", ranking only", dict(sim_share=0.25, min_failures=0, theta_lo=0.0)))
+    for risk in ("xgboost", "logreg")
+    for label, name in _TRANSFORMS]
 # The proposed settings, alone and together; all values given, whatever the workspace says.
 _TODAY = Setting(min_failures=0, theta_lo=0.01)
 _SIM = dataclasses.replace(_TODAY, sim_share=0.25)
@@ -293,12 +325,18 @@ class _Evaluation:
         rounds = [Round(s.commit, s.context.head.date,
                         features=self._table(self.shared.train_tables, setting, s))
                   for s in samples if s.tests]
-        return self.exp.tools.training_set.build(rounds, [run for s in samples for run in s.outcomes])
+        return self.exp.tools.training_set.build(
+            training_rounds(self._transform(setting), rounds), [run for s in samples for run in s.outcomes])
+
+    def _transform(self, setting: Setting):
+        if setting.transform is None:
+            return self.exp.tools.input_transform
+        return self.exp.tools.transform_by_name(setting.transform)
 
     def model(self, setting: Setting):
         """(model module, bytes), or None without training rows."""
         key = (setting.risk, setting.little, self._min_runs(setting), setting.class_weight, setting.without,
-               setting.sim_share, setting.sim_weight if setting.sim_share else 0)
+               setting.sim_share, setting.sim_weight if setting.sim_share else 0, self._transform(setting).name)
         if key not in self._models:
             data = self._training_set(setting, self.fold.train)
             sims = [self.data.sim[c.sha] for c in self.fold.picked.get(setting.sim_share, [])]
@@ -325,7 +363,8 @@ class _Evaluation:
         gate = exp.gate(setting.little, self._min_runs(setting), min_failures)
         settings = CampaignSettings(
             tools.settings.theta_lo if setting.theta_lo is None else setting.theta_lo,
-            tools.settings.theta_hi)
+            tools.settings.theta_hi if setting.theta_hi is None else setting.theta_hi)
+        builder = ThresholdBudget(**dict(setting.campaign)) if setting.campaign else tools.campaign
         budget = self.fold.full_time * share / 100
         if explore is None:
             recorded, dice = self.data.runs, None
@@ -344,9 +383,9 @@ class _Evaluation:
             elif setting.reach == "within":
                 campaign = self._reach_first(sample, risks, durations, budget, settings)
             else:
-                campaign = tools.campaign.build(risks, durations, budget, settings)
+                campaign = builder.build(risks, durations, budget, settings)
             # every test in the order the tool would run them, for APFDc
-            order = tools.campaign.build(risks, durations, float("inf"), CampaignSettings(0.0, 1.0))
+            order = builder.build(risks, durations, float("inf"), CampaignSettings(0.0, 1.0))
             if setting.reach == "union":
                 campaign, order = _union(campaign, order, set(sample.reached))
             if explore is not None:
@@ -375,6 +414,7 @@ class _Evaluation:
             with_history, without = [], ids
         predicted = {}
         if with_history:
+            table = self._transform(setting).transform(table)
             rows = dict(zip(table.tests, table.values))
             predicted = trained[0].predict(trained[1], FeatureTable(
                 table.columns, with_history, [rows[x] for x in with_history]))

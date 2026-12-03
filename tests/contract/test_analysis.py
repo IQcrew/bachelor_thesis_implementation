@@ -78,7 +78,7 @@ class LlmContract(unittest.TestCase):
 
 class RealTaggerContract(LlmContract):
     def tagger(self):
-        answer = '{"tags": ["uart", "made_up"], "no_functional_change": false}'
+        answer = '{"main": ["uart", "made_up"], "no_functional_change": false}'
         return registry.create("tagger", "llm_tagger", ScriptedClient(*[answer] * 6))
 
 

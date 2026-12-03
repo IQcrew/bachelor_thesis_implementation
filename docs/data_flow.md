@@ -22,6 +22,7 @@ flowchart TD
   HIS["FeatureProvider<br/>history"]
   JOIN["InputBuilder<br/>join"]
   COLD["ColdStartScorer<br/>fixed_score"]
+  TR["InputTransform<br/>commit_log_zscore (default),<br/>none"]
   GATE["HistoryGate<br/>min_runs"]
   MODEL["RiskModel<br/>xgboost, logreg"]
   MERGE["RiskMerger<br/>union"]
@@ -53,7 +54,8 @@ flowchart TD
   REL -->|"13 FeatureTable"| JOIN
   HIS -->|"13 FeatureTable"| JOIN
   JOIN -->|"14 FeatureTable"| COLD
-  COLD -->|"15 dict test to score,<br/>also a column of the rows"| MODEL
+  COLD -->|"15 dict test to score,<br/>also a column of the rows"| TR
+  TR -->|"15b FeatureTable"| MODEL
   STORE -->|"16 list of TestRun"| GATE
   GATE -->|"17 with history, without"| MODEL
   STORE -->|"18 model bytes"| MODEL
@@ -70,7 +72,7 @@ flowchart TD
   classDef planned stroke-dasharray:6 4,fill:#fff,stroke:#868e96,color:#000
   classDef built fill:#d3f9d8,stroke:#2f9e44,color:#000
   classDef store fill:#d0ebff,stroke:#1971c2,color:#000
-  class VCS,PAR,IDX,LOC,TAG,LLM,SG,REL,HIS,JOIN,COLD,GATE,MODEL,MERGE,DUR,CB built
+  class VCS,PAR,IDX,LOC,TAG,LLM,SG,REL,HIS,JOIN,COLD,TR,GATE,MODEL,MERGE,DUR,CB built
   class CPAR,CTX,CG,OUT built
   class STORE store
 ```
@@ -238,19 +240,19 @@ Built twice: for the new commit and for the old one (a removed entity is only li
 `LlmClient.complete(prompt)` takes a string and returns a string. The tagger builds the prompt from the tag set and the patches, and expects one JSON object in the answer:
 
 ```json
-{"tags": ["uart"], "no_functional_change": false}
+{"main": ["uart"], "slight": [], "no_functional_change": false}
 ```
 
 `Tagger.tag_change(diff, tagset)` → **`ChangeTags`** (only names of the tag set; `null` for the whole value means the tagger is off):
 
 ```json
-{"tags": ["uart"], "no_functional_change": false}
+{"tags": ["uart"], "no_functional_change": false, "slight": []}
 ```
 
 For a test that is not in the catalog yet, `Tagger.tag_test(test, source, tagset)` → **`TestTags`**:
 
 ```json
-{"tags": ["uart"], "suggested": [{"name": "dma", "description": "direct memory access"}]}
+{"tags": ["uart"], "suggested": [{"name": "dma", "description": "direct memory access"}], "slight": []}
 ```
 
 ### 10, 16, 21: `RunStore.runs(...)` → `list[TestRun]`
@@ -282,12 +284,12 @@ Only runs older than the change go further. The history inputs and `min_runs` al
 
 One per test found at the head commit (`FoundTest`): its catalog entry, or a new one for a test that is new in the change. A catalog test that is not found there is not a row.
 
-`id`, `name`, `file`, `tags`, `tagged_by` (llm | person), `requirements`, `spec`, `description`, `active`, `suggested_tags`.
+`id`, `name`, `file`, `tags`, `tagged_by` (llm | person), `requirements`, `spec`, `description`, `active`, `suggested_tags`, `slight` (of `tags`, those at half strength).
 
 ```json
 {"id": "test/test_uart.c::test_irq_stores_byte", "name": "test_irq_stores_byte", "file": "test/test_uart.c",
  "tags": ["uart", "interrupts"], "tagged_by": "llm", "requirements": [], "spec": "", "description": "",
- "active": true, "suggested_tags": []}
+ "active": true, "suggested_tags": [], "slight": []}
 ```
 
 ### 13, 14: `FeatureTable`
@@ -352,7 +354,7 @@ The little-history variants `median` and `mean` add the column `history_runs`.
 
 #### `relevance`
 
-Share of the test's tags found in the change; `null` without tags or with the tagger off.
+Cosine of the change's and the test's tags, each entry its strength (1, or 0.5 if in `slight`) times how rare the tag is among the tests (README "Relevance by tags"); `null` without tags or with the tagger off.
 
 ```json
 {"columns": ["relevance"],
@@ -391,13 +393,23 @@ Two lists of `TestId`: with history, without. Here `min_runs = 3`:
  ["test/test_uart.c::test_read_with_timeout"]]
 ```
 
+### 15b: `InputTransform.transform(table)` → `FeatureTable`
+
+The same columns and tests. With `none` nothing changes. With `commit_log_zscore` (default) the `static_graph` numbers are, per change and column over the reached tests, shifted to start at 0, `log10(1 + x)`-ed and turned into z-scores; `null` stays `null`. Illustration for one column and three reached tests:
+
+```json
+{"before": [1.0, 2.0, 5.0], "shifted": [0.0, 1.0, 4.0], "log": [0.0, 0.301, 0.699], "z_score": [-1.164, -0.113, 1.277]}
+```
+
+The model gets these (snapshot step `model_inputs`); rounds and the fixed score keep the computed numbers.
+
 ### 18, 19, 20, 22: risks
 
 `ModelStore.get_model(version)` → bytes (the version comes from `StateStore`); `meta(version)` → **`ModelMeta`** (illustration):
 
 ```json
 {"module": "xgboost", "module_version": "1", "trained_on": "1e3365c",
- "features": ["failure_rate_last_20", "...", "fixed_score"], "history_variant": "default"}
+ "features": ["failure_rate_last_20", "...", "fixed_score"], "history_variant": "default", "input_transform": "commit_log_zscore"}
 ```
 
 The bytes are read only by the model module (both models save JSON inside).

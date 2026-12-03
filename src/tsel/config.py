@@ -48,6 +48,7 @@ class Modules:
     evaluator: str | None = None
     report: str | None = None
     snapshots: str | None = None
+    input_transform: str | None = None
 
 
 @dataclass
@@ -85,6 +86,10 @@ class CampaignConfig:
     theta_hi: float
     duration_stat: str
     default_duration_s: float
+    score: str = "linear"               # efficiency score: linear | duration_power | risk_power | hazard
+    exponent: float = 1.0               # p or k of the score (1 = as linear for the power scores)
+    stretch: float = 0.0                # tests with risk >= stretch_risk may exceed the budget by this share of it
+    stretch_risk: float = 1.0
 
 
 @dataclass
@@ -159,3 +164,7 @@ def _check(config: Config) -> None:
         raise ValueError("[campaign] needs 0 <= theta_lo <= theta_hi <= 1")
     if c.duration_stat not in ("median", "mean"):
         raise ValueError("[campaign] duration_stat must be median or mean")
+    if c.score not in ("linear", "duration_power", "risk_power", "hazard"):
+        raise ValueError("[campaign] score must be linear, duration_power, risk_power or hazard")
+    if not 0 <= c.exponent <= 8 or c.stretch < 0 or not 0 <= c.stretch_risk <= 1:
+        raise ValueError("[campaign] needs 0 <= exponent <= 8, stretch >= 0 and 0 <= stretch_risk <= 1")

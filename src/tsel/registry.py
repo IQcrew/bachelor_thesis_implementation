@@ -17,6 +17,7 @@ INTERFACES = {
     "catalog_updater": ("CatalogUpdater",),
     "features": ("FeatureProvider",),
     "input_builder": ("InputBuilder",),
+    "input_transform": ("InputTransform",),
     "durations": ("DurationProvider",),
     "history_gate": ("HistoryGate",),
     "risk": ("RiskModel",),
@@ -46,6 +47,8 @@ MODULES["features"]["history"] = "tsel.modules.features.history:History"
 MODULES["features"]["static_graph"] = "tsel.modules.features.static_graph:StaticGraph"
 MODULES["features"]["relevance"] = "tsel.modules.features.relevance:Relevance"
 MODULES["input_builder"]["join"] = "tsel.modules.features.join:Join"
+MODULES["input_transform"]["none"] = "tsel.modules.features.input_transform:NoTransform"
+MODULES["input_transform"]["commit_log_zscore"] = "tsel.modules.features.input_transform:CommitLogZscore"
 MODULES["durations"]["run_statistic"] = "tsel.modules.features.run_statistic:RunStatistic"
 MODULES["history_gate"]["min_runs"] = "tsel.modules.risk.min_runs:MinRuns"
 MODULES["risk"]["xgboost"] = "tsel.modules.risk.xgboost_model:XgboostModel"
@@ -73,7 +76,7 @@ DEFAULTS = {"indexer": "graph", "locator": "by_hash", "llm": "local_llama", "dra
             "catalog_updater": "sync", "input_builder": "join", "durations": "run_statistic",
             "history_gate": "min_runs", "risk_merger": "union", "training_set": "from_rounds",
             "change_gate": "entities_and_flag", "evaluator": "metrics", "report": "tables",
-            "snapshots": "json_folder", "simulated": "simulated_json"}
+            "snapshots": "json_folder", "simulated": "simulated_json", "input_transform": "commit_log_zscore"}
 CHOSEN_BY_CALLER = {"rater", "baseline"}
 
 

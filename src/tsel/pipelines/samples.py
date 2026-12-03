@@ -54,7 +54,8 @@ def collect(exp: Experiment, base: str, head: str, outcomes: list[TestRun], main
         if test is None:
             test = TestCase(found.id, found.name, found.file)
             if tools.tagger and tagset.tags:
-                test.tags = tools.tagger.tag_test(test, analysis.sources.get(found.file, ""), tagset).tags
+                tagged = tools.tagger.tag_test(test, analysis.sources.get(found.file, ""), tagset)
+                test.tags, test.slight = tagged.tags, tagged.slight
         tests.append(test)
     change_tags = tools.tagger.tag_change(analysis.diff, tagset) if tools.tagger else None
     context = ChangeContext(base, info, analysis.diff, analysis.changed, analysis.index, change_tags,

@@ -67,5 +67,47 @@ class ThresholdBudgetTest(unittest.TestCase):
             ThresholdBudget().build({"a": 0.5}, {}, 1, SETTINGS)
 
 
+class ScoreTest(unittest.TestCase):
+    """The non-linear scores: 20 % in 1 min and 40 % in 2 min tie when linear."""
+    SETTINGS = t.CampaignSettings(theta_lo=0.01, theta_hi=0.95)
+
+    def chosen(self, tests, budget, **kwargs):
+        campaign = ThresholdBudget(**kwargs).build({n: r for n, (r, _) in tests.items()},
+                                                   {n: d for n, (_, d) in tests.items()}, budget, self.SETTINGS)
+        return [item.test for item in campaign.items]
+
+    def test_linear_is_the_default(self):
+        tests = {"a": (0.2, 60.0), "b": (0.4, 120.0), "c": (0.1, 30.0)}
+        self.assertEqual(self.chosen(tests, 100), self.chosen(tests, 100, score="linear", exponent=1.0))
+
+    def test_a_higher_risk_wins_a_tie_of_risk_per_second(self):
+        tests = {"low": (0.2, 60.0), "high": (0.4, 120.0)}
+        self.assertEqual(self.chosen(tests, 130, score="duration_power", exponent=0.5), ["high"])
+        self.assertEqual(self.chosen(tests, 130, score="hazard"), ["high"])
+        self.assertEqual(self.chosen(tests, 130, score="risk_power", exponent=2.0), ["high"])
+
+    def test_exponent_one_keeps_the_linear_order(self):
+        tests = {"x": (0.3, 10.0), "y": (0.05, 1.0), "z": (0.2, 3.0)}
+        self.assertEqual(self.chosen(tests, 100, score="duration_power", exponent=1.0), self.chosen(tests, 100))
+        self.assertEqual(self.chosen(tests, 100, score="risk_power", exponent=1.0), self.chosen(tests, 100))
+
+    def test_the_item_carries_its_score(self):
+        item = ThresholdBudget(score="duration_power", exponent=0.5).build(
+            {"a": 0.4}, {"a": 4.0}, 10, self.SETTINGS).items[0]
+        self.assertAlmostEqual(item.efficiency, 0.2)
+
+    def test_stretch_lets_only_risky_tests_past_the_budget(self):
+        tests = {"a": (0.2, 60.0), "b": (0.5, 100.0)}
+        self.assertEqual(self.chosen(tests, 80), ["a"])
+        self.assertEqual(self.chosen(tests, 80, stretch=0.5, stretch_risk=0.5), ["b"])    # 100 s of 80 + 40
+        self.assertEqual(self.chosen(tests, 80, stretch=0.5, stretch_risk=0.9), ["a"])
+        self.assertEqual(self.chosen(tests, 80, stretch=0.1, stretch_risk=0.5), ["a"])    # 100 s is over 88
+
+    def test_wrong_setting(self):
+        for kwargs in ({"score": "log"}, {"exponent": -1.0}, {"stretch": -0.1}):
+            with self.assertRaises(ValueError):
+                ThresholdBudget(**kwargs)
+
+
 if __name__ == "__main__":
     unittest.main()

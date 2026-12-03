@@ -1,10 +1,12 @@
 """The steps that more than one pipeline takes: analyse a change, build the inputs of the tests."""
+import dataclasses
 from dataclasses import dataclass
 
 from ..modules.risk.fixed_score import as_column
+from ..ports.features import InputTransform
 from ..ports.snapshot import SnapshotRun
 from ..types import (ChangeContext, ChangeTags, CodeIndex, CommitInfo, Diff, Entity, FeatureTable,
-                     FileFacts, FoundTest, TestCase, TestId, TestRun)
+                     FileFacts, FoundTest, Round, TestCase, TestId, TestRun)
 from .tools import Tools
 
 
@@ -70,7 +72,8 @@ def build_inputs(tools: Tools, analysis: Analysis, run: SnapshotRun) -> Inputs:
         if test is None:
             test = TestCase(found.id, found.name, found.file)
             if tools.tagger and tagset.tags:
-                test.tags = tools.tagger.tag_test(test, analysis.sources.get(found.file, ""), tagset).tags
+                tagged = tools.tagger.tag_test(test, analysis.sources.get(found.file, ""), tagset)
+                test.tags, test.slight = tagged.tags, tagged.slight
         tests.append(test)
     change_tags = tools.tagger.tag_change(analysis.diff, tagset) if tools.tagger else None
     run.step("change_tags", change_tags)
@@ -86,6 +89,13 @@ def build_inputs(tools: Tools, analysis: Analysis, run: SnapshotRun) -> Inputs:
     scores = run.step("fixed_score", tools.cold_start.risk(table))
     table = run.step("inputs", tools.input_builder.join([table, as_column(scores, table.tests)]))
     return Inputs(tests, table, scores, change_tags, older)
+
+
+def training_rounds(transform: InputTransform, rounds: list[Round]) -> list[Round]:
+    """The rounds as the model learns from them: the inputs of each change transformed on their
+    own. The stored rounds keep the inputs as they were computed."""
+    return [r if r.features is None else dataclasses.replace(r, features=transform.transform(r.features))
+            for r in rounds]
 
 
 def rows_of(table: FeatureTable, tests: list[TestId]) -> FeatureTable:

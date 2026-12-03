@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from ..ports.snapshot import SnapshotRun
 from ..serialize import from_dict, to_dict
 from ..types import FeatureTable, Round, SimulatedChange, TrainingSet
-from .common import analyse, build_inputs
+from .common import analyse, build_inputs, training_rounds
 from .tools import Simulated, Tools
 
 
@@ -59,7 +59,8 @@ def add_simulated(tools: Tools, data: TrainingSet) -> TrainingSet:
         date = tools.vcs.commit(change.source_commit).date
         rounds.append(_round(tools, change, date))
         runs += [dataclasses.replace(run, date=date, provisional=False) for run in change.runs]
-    return merge(data, tools.training_set.build(rounds, runs), simulated.weight)
+    return merge(data, tools.training_set.build(training_rounds(tools.input_transform, rounds), runs),
+                 simulated.weight)
 
 
 def _round(tools: Tools, change: SimulatedChange, date) -> Round:

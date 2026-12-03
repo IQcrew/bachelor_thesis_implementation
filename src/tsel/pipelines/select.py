@@ -50,7 +50,10 @@ def _risks(tools: Tools, inputs: Inputs, ids: list[TestId],
         blob, meta = tools.store.get_model(version), tools.store.meta(version)
         if blob is None or meta is None:
             raise StoreError(f"the model {version} of the state is not in the store; run tsel train")
-        predicted = tools.risk_by_name(meta.module).predict(blob, rows_of(inputs.table, with_history))
+        table = inputs.table
+        if meta.input_transform != "none":          # as the model learned: over all tests of the change
+            table = run.step("model_inputs", tools.transform_by_name(meta.input_transform).transform(table))
+        predicted = tools.risk_by_name(meta.module).predict(blob, rows_of(table, with_history))
     else:
         version = None
     run.step("predicted", predicted)

@@ -79,7 +79,8 @@ class EvaluateTest(CommandLineTest):
         data = json.loads((out / "results.json").read_text(encoding="utf-8"))
         self.assertEqual(set(data), {"methods", "budget", "min_failures", "theta_lo", "little_history",
                                      "inputs", "simulated", "exploration", "together",
-                                     "fractions by count", "fractions by time"})
+                                     "fractions by count", "fractions by time", "preprocessing"})
+        self.assertEqual(len(data["preprocessing"]), 8)
         rows = {r["method"]: r for r in data["methods"]}
         self.assertEqual((rows["run all"]["changes"], rows["run all"]["failures"],
                           rows["run all"]["caught"], rows["run all"]["new_failures"]), (2, 2, 2, 1))

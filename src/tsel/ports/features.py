@@ -19,6 +19,13 @@ class InputBuilder(Module, Protocol):
     def join(self, groups: list[FeatureTable]) -> FeatureTable: ...
 
 
+class InputTransform(Module, Protocol):
+    """Rescale the inputs of one change for the model."""
+
+    def transform(self, table: FeatureTable) -> FeatureTable:
+        """The rows of all tests of one change. Same columns and tests; the input stays."""
+
+
 class DurationProvider(Module, Protocol):
     """Give the duration of each test."""
 

@@ -1,5 +1,7 @@
 # What running only part of the tests catches (3 December 2026)
 
+Measured with the input pre-processing off (`input_transform = "none"`). It is now on by default; see [preprocessing.md](preprocessing.md).
+
 - One count per test and pull request (here: one commit of the main line). **Positive = the test fails.**
   TP: run and failed. FP: run and passed. FN: skipped and would have failed. TN: skipped and passed.
 - **Precision** = TP / (TP + FP). **Recall** = TP / (TP + FN), which is the share of all failures caught.

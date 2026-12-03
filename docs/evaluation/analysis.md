@@ -1,5 +1,7 @@
 # Evaluation of tsel: analysis and comparisons (3 December 2026)
 
+Measured with the input pre-processing off (`input_transform = "none"`). It is now on by default; see [preprocessing.md](preprocessing.md).
+
 ## How to read the tables
 
 A cell is **newly failing caught + repeated failures caught / tests run per change**. "Newly failing" means the test did not fail the last time it ran; "repeated" means it did. The column header gives how many of each there were to catch, as (new + repeated). So "6 + 8 / 5.8" under (7 + 10) is 6 of 7 new and 8 of 10 repeated, with 5.8 tests per change.

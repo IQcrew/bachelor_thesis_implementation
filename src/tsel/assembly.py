@@ -34,7 +34,8 @@ def build_tools(config: Config) -> Tools:
     return Tools(
         vcs=build("vcs"), parser=parser, indexer=build("indexer"), locator=build("locator"),
         tagger=tagger, features=[build("features", name) for name in config.modules.features],
-        input_builder=build("input_builder"), durations=build("durations"),
+        input_builder=build("input_builder"), input_transform=build("input_transform"),
+        transform_by_name=lambda name: build("input_transform", name), durations=build("durations"),
         history_gate=build("history_gate"), risk=build("risk"),
         risk_by_name=lambda name: build("risk", name), cold_start=build("cold_start"),
         risk_merger=build("risk_merger"), change_gate=build("change_gate"),

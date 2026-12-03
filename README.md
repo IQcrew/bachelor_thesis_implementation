@@ -38,10 +38,16 @@ The language model only assigns tags; an algorithm compares them.
 
 1. **Tests are tagged before any pull request**, by `tsel add-tests` and by D. The tags are stored in the catalog.
 2. **A pull request costs one model call for its whole change set** (the diff). It returns tags from the tag set and the "no functional change" flag. A test that is new in the pull request, and so not in the catalog, needs one more call; its tags are used but not stored.
-3. **A tag is in or out.** No fractions or weights: a model is not expected to give meaningful ones.
-4. **Overlap** between the change's tags and each test's tags, as 0/1 vectors over the tag set, gives the relevance score. It is plain arithmetic, no model call. The measure is open; the code uses the share of the test's tags found in the change (alternatives: Jaccard, cosine).
-5. **Only existing tags count.** The `Tagger` checks the answer. If it names a tag that is not in the set, it asks again, up to two more times, then drops the unknown names.
-6. **New tags need a person.** When a new test is added to the catalog, the model may also suggest a tag that is not in the set. The suggestion is kept apart from the test's tags (catalog field `suggested_tags`: name and description). Only when a developer approves it is the tag added to `tags.yaml` and to the test's `tags`. Changes never suggest tags.
+3. **A tag has one of three strengths** for a change or a test: 0 (not touched), half (slightly touched) or 1 (main). The model picks a level by name (`main`, `slight`); it is never asked for a decimal, which a small model would invent. Stored as `tags` (everything above 0) and `slight` (those at half), so an entry without `slight` counts all its tags as main.
+4. **Overlap** between the change's tags `C` and each test's tags `T` gives the relevance score: plain arithmetic, no model call. It is the cosine of two vectors over the tag set. The entry of tag `x` is its strength (`s_C`, `s_T`: 0, 0.5 or 1) times how rare the tag is among the tests, `w(x) = ln(1 + N / n(x))` (`N` tagged tests, `n(x)` of them with tag `x`):
+
+   `relevance = Σ s_C(x) s_T(x) w(x)² / (sqrt(Σ (s_C(x) w(x))²) · sqrt(Σ (s_T(x) w(x))²))`
+
+   A tag that most tests carry says little, and a change that names many tags does not give every test 1.0. Change tags that no test carries are left out. The strengths count relative to each other: a change or test with only slight tags scores like one with only main tags. Missing if the tagger is off or the test has no tags. The earlier measure, the share of the test's tags found in the change, gave a test with one matching generic tag the full score and every test 1.0 for a change with very many tags.
+5. **Tags name functionality.** The tag set holds only features and areas of the code, not test levels, tooling, the build or the kind of a change: such tags sit on many tests and say nothing about what breaks.
+6. **A test is tagged from its own code.** The model sees the test function and the functions of its file that it uses, not the whole file, which would give every test of a file the same tags.
+7. **Only existing tags count.** The `Tagger` checks the answer. If it names a tag that is not in the set, it asks again, up to two more times, then drops the unknown names. Two other answers are questioned once, and the next one counts: a copy of 12 or more neighbouring tags of the list, and no tag for a change said to be functional. The number of tags is not limited.
+8. **New tags need a person.** When a new test is added to the catalog, the model may also suggest a tag that is not in the set. The suggestion is kept apart from the test's tags (catalog field `suggested_tags`: name and description). Only when a developer approves it is the tag added to `tags.yaml` and to the test's `tags`. Changes never suggest tags.
 
 In the code: the retries and the suggestions (`llm_tagger`) and the catalog field `suggested_tags`. Not yet: storing the suggestions of new tests (`CatalogUpdater`) and approving them.
 
@@ -124,6 +130,7 @@ The design keeps room for these (interfaces, immutable cache, provisional flag),
 | `CatalogUpdater` | bring the catalog in line with the parsed tests (C) | `sync` |
 | `FeatureProvider` | compute one input group | `history`, `static_graph`, `relevance` |
 | `InputBuilder` | join the groups into one row per test | `join` |
+| `InputTransform` | rescale the inputs of one change for the model | `none`, `commit_log_zscore` |
 | `DurationProvider` | give the duration of each test | `run_statistic` (median, mean) |
 | `HistoryGate` | split tests by history | `min_runs` |
 | `RiskMerger` | merge the two risk lists into one | `union` |
@@ -202,6 +209,8 @@ class CatalogUpdater(Protocol):
 
 class FeatureProvider(Protocol):   # ctx: diff, changed entities, index, tags, older runs, order of commits
     def compute(self, ctx: ChangeContext, tests: list[TestCase]) -> FeatureTable: ...
+class InputTransform(Protocol):    # all tests of one change
+    def transform(self, table: FeatureTable) -> FeatureTable: ...
 class InputBuilder(Protocol):
     def join(self, groups: list[FeatureTable]) -> FeatureTable: ...
 class DurationProvider(Protocol):
@@ -302,7 +311,7 @@ bachelor_thesis_implementation/
 │   │   ├── store/      local_files.py
 │   │   ├── history/    history_json.py  simulated_json.py
 │   │   ├── catalog/    sync.py
-│   │   ├── features/   history.py  static_graph.py  relevance.py  join.py  run_statistic.py
+│   │   ├── features/   history.py  static_graph.py  relevance.py  join.py  run_statistic.py  input_transform.py
 │   │   ├── risk/       min_runs.py  union.py  xgboost_model.py  logreg_model.py  fixed_score.py  from_rounds.py
 │   │   ├── campaign/   entities_and_flag.py  threshold_budget.py
 │   │   ├── evaluation/ metrics.py  baselines.py  tables.py
@@ -464,6 +473,12 @@ Duration is not a model input; its median (`duration_stat`) is used only for the
 - fixed score: a hand-set formula over the static and relevance inputs.
 
 A missing value stays missing. Only inputs that mean the same in every project go to the base model: no test names, no file ids.
+
+**Pre-processing** (`[modules] input_transform`, **on by default**: `commit_log_zscore`; `none` switches it off). `commit_log_zscore` does what the Google study does (Mehnaz et al., 2026), on the `static_graph` numbers only: for each change and column, over the tests the static analysis reaches, `x - min(x)`, then `log10(1 + x)`, then the z-score (a column with one value everywhere becomes 0). The study applies it to all its inputs. Tests that are not reached keep their missing values.
+
+- Only the model sees the transformed numbers, in training and in prediction. Rounds keep the computed ones, and the fixed score is computed from those, so the switch can be changed without recomputing anything.
+- A model records the transform it was trained with and is used with it. After changing the setting, run `tsel train`.
+- `tsel evaluate` compares both in its table `preprocessing`; its other tables follow the setting of the workspace. On our examples the two showed no measurable difference ([docs/evaluation/preprocessing.md](docs/evaluation/preprocessing.md)).
 
 **`static_graph` inputs.** The call-graph features of the Google study (Mehnaz et al., 2026). In our graph an edge goes from the user to the used entity, so a change is followed backwards (`referenced_by`) to the tests that use what it reaches (`test_map`). Each value is computed per changed entity and test, then summarised as minimum, median and maximum over the changed entities.
 
@@ -627,7 +642,7 @@ Predict first, update after, so every prediction is on unseen data (walk-forward
 - base model: each workspace replayed from scratch and from a base model trained without that component, recall compared, mainly early in the history;
 - measures: failures caught and missed, change recall, test recall, precision, F1, mean and maximum time per change, APFDc, time the tool itself takes.
 
-**Built** (`pipelines/evaluate.py`, tables in `<ws>/reports/evaluation/results.md` and `results.json`; first results in [docs/evaluation/summary.md](docs/evaluation/summary.md)):
+**Built** (`pipelines/evaluate.py`, tables in `<ws>/reports/evaluation/results.md` and `results.json`; first results, measured without the input pre-processing, in [docs/evaluation/summary.md](docs/evaluation/summary.md)):
 
 - The commits of main with recorded runs are split in time, `--test-share` held out (default 0.2). Nothing before the split is counted, so a warm-up is never in a metric. A model is trained once on the older commits and not updated. With `--blocks N` the held-out part is cut into N consecutive blocks, each with a model trained on all commits before it (rolling evaluation, for histories whose failures one split misses), and the results are pooled. The history inputs of a held-out commit use the real runs of all earlier commits.
 - Budgets are percent of the median time of all tests of a training commit.
@@ -714,6 +729,7 @@ Proposed files of `select`, in order (the numbers come from the order, so a swit
 | `tests` | `list[TestCase]`, the rows of all tables below |
 | `features_history`, `features_static_graph`, `features_relevance` | one `FeatureTable` per input group |
 | `fixed_score`, `inputs` | score per test; the joined `FeatureTable` the model gets |
+| `model_inputs` | only with an `input_transform`: that table as the model gets it |
 | `history_gate` | `{"with_history": [...], "without": [...]}` |
 | `predicted`, `risks`, `durations` | model risks; merged risk list; seconds per test |
 | `no_functional_change`, `campaign` | `true`/`false`; `Campaign` |
@@ -797,6 +813,8 @@ powershell -ExecutionPolicy Bypass -File scripts\setup_llm.ps1      # llama.cpp 
 powershell -ExecutionPolicy Bypass -File scripts\start_llm.ps1      # model server on http://127.0.0.1:8080
 ```
 
+With an NVIDIA GPU, `setup_llm.ps1` also gets the CUDA build of llama.cpp (about 750 MB) and `start_llm.ps1` runs the model on the GPU, which needs about 3.5 GB of free GPU memory. `start_llm.ps1 -Cpu` forces the CPU.
+
 `.python\`, `.venv\`, `.tools\` and `llm\` are not in git. After moving the repository, delete `.venv\` and run `setup_python.ps1` again. The language model is a workspace setting; any other model, or the Claude / Gemini API, is another `LlmClient` implementation.
 
 ## Scope
@@ -807,7 +825,7 @@ In scope: a command-line tool on an ordinary computer, working offline; our own 
 
 Out of scope: flaky tests (assumed found and excluded before the history reaches the tool), changes to build files (Makefile, CMake, Bazel), converting CI records to the history JSON (a small script per CI system), running the tests, the adaptive campaign mode (average time near `B` with a moving `lambda`; future work).
 
-Open: the overlap measure of the relevance score; whether an approved new tag should also be offered to the tests tagged before it; the warm-up size; the exact fixed score and `min_failures`; how registers and test cases are written in the NXP sources, which decides the `SourceParser` details; whether Qwen 4B tags well enough, which the replay will show; tags are assigned once per test in the thesis; the prototype re-tags a test when its code changes - decide whether to adjust the thesis or the tool.
+Open: whether tags should carry more than in or out (see "Relevance by tags"); whether an approved new tag should also be offered to the tests tagged before it; the warm-up size; the exact fixed score and `min_failures`; how registers and test cases are written in the NXP sources, which decides the `SourceParser` details; whether Qwen 4B tags well enough, which the replay will show; tags are assigned once per test in the thesis; the prototype re-tags a test when its code changes - decide whether to adjust the thesis or the tool.
 
 ## Build order
 

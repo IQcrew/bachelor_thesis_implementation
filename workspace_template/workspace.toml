@@ -12,6 +12,7 @@ vcs = "git_cli"                          # reads commits, diffs and files
 analyzer = "c_raw"                       # static analysis of the code and tests
 tagger = "llm_tagger"                    # llm_tagger; the model it asks: llm (default local_llama), see [llm]
 features = ["history", "static_graph", "relevance"]   # input groups; remove one to switch it off
+input_transform = "commit_log_zscore"    # Google pre-processing of the graph inputs; "none" = off
 risk = "xgboost"                         # risk model
 cold_start = "fixed_score"               # risk score of tests without history
 campaign = "threshold_budget"            # chooses the tests

@@ -1,5 +1,7 @@
 # First evaluation of tsel (3 December 2026)
 
+Measured with the input pre-processing off (`input_transform = "none"`). It is now on by default; see [preprocessing.md](preprocessing.md).
+
 Full analysis with all comparisons, including the union with the statically reached tests and the proposed settings: [analysis.md](analysis.md). Fraction-of-tests tables: [fractions.md](fractions.md). The numbers below are from the first run. Full tables: `rtdrive.md`, `rtdrive_rolling.md`, `cjson_single.md`, `cjson_rolling.md` (and `.json`).
 
 ## How it was run

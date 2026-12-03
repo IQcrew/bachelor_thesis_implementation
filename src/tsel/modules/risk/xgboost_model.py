@@ -2,15 +2,33 @@
 
 Training from a base model keeps the base trees and fits further trees on top of them, so the
 saved model has one stage per training. A stage may read fewer columns than the next one.
+
+xgboost is imported without scikit-learn, see _import_xgboost.
 """
 import math
+import sys
+from importlib import import_module
 
 import numpy as np
-import xgboost
 
 from ...types import FeatureTable, TestId
 from .model_data import (check_class_weight, matrix, one_class, pack, sigmoid, training_data, unpack)
 
+
+def _import_xgboost():
+    """import xgboost loads scikit-learn (and with it pandas) if installed, which takes longer than
+    the rest of a warm run. Only its scikit-learn style classes need them, and we use none. So
+    scikit-learn is hidden during the import; other modules can import it afterwards as usual."""
+    if "sklearn" in sys.modules or "xgboost" in sys.modules:
+        return import_module("xgboost")
+    sys.modules["sklearn"] = None           # an import of it now raises ImportError
+    try:
+        return import_module("xgboost")
+    finally:
+        del sys.modules["sklearn"]
+
+
+xgboost = _import_xgboost()
 FORMAT = "tsel-xgboost"
 ROUNDS = 100
 # One thread and a fixed seed: the same data gives the same model.

@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from ..ports.campaign import CampaignBuilder, ChangeGate
 from ..ports.catalog import CatalogUpdater
 from ..ports.code import ChangeLocator, CodeIndexer, SourceParser
-from ..ports.features import DurationProvider, FeatureProvider, InputBuilder
+from ..ports.features import DurationProvider, FeatureProvider, InputBuilder, InputTransform
 from ..ports.llm import Tagger
 from ..ports.risk import ColdStartScorer, HistoryGate, RiskMerger, RiskModel, TrainingSetBuilder
 from ..ports.snapshot import RunSnapshots
@@ -31,6 +31,8 @@ class Tools:
     tagger: Tagger | None                       # None = language model off
     features: list[FeatureProvider]
     input_builder: InputBuilder
+    input_transform: InputTransform             # of the rows the next model learns from
+    transform_by_name: Callable[[str], InputTransform]     # the one of a stored model
     durations: DurationProvider
     history_gate: HistoryGate
     risk: RiskModel                             # the one that is trained
@@ -53,7 +55,8 @@ class Tools:
         """Interface -> "name@version", as a round records them."""
         used = {"VersionControl": self.vcs, "SourceParser": self.parser, "CodeIndexer": self.indexer,
                 "ChangeLocator": self.locator, "Tagger": self.tagger,
-                "InputBuilder": self.input_builder, "DurationProvider": self.durations,
+                "InputBuilder": self.input_builder, "InputTransform": self.input_transform,
+                "DurationProvider": self.durations,
                 "HistoryGate": self.history_gate, "RiskModel": self.risk,
                 "ColdStartScorer": self.cold_start, "RiskMerger": self.risk_merger,
                 "ChangeGate": self.change_gate, "CampaignBuilder": self.campaign}
