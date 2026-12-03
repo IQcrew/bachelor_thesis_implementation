@@ -97,19 +97,6 @@ def _init(ws: Path, repo: Path) -> None:
           "data/catalog/tags.yaml, then run tsel add-tests")
 
 
-def _simulated(config, path: Path | None) -> list:
-    """(sha, parent and source commit of each simulated change, its record)."""
-    if path is None:
-        return []
-    records = {r.commit: r for r in registry.build("history", config, path=path).commits()}
-    try:
-        return [({"sha": e["sha"], "parent": e["parent"],
-                  "simulated": {"source_commit": e["simulated"]["source_commit"]}}, records[e["sha"]])
-                for e in json.loads(path.read_text(encoding="utf-8-sig"))["commits"]]
-    except (KeyError, TypeError) as error:
-        raise ValueError(f"{path}: not a file of simulated changes: {error!r}") from error
-
-
 def _evaluate(args, config) -> None:
     try:
         budgets = tuple(float(b) for b in args.budgets.split(","))
@@ -117,7 +104,7 @@ def _evaluate(args, config) -> None:
         raise ValueError(f"--budgets must be numbers with commas, not {args.budgets!r}") from None
     out = args.out or config.workspace / "reports" / "evaluation"
     done = evaluate(build_experiment(config), registry.build("history", config, path=args.history),
-                    _simulated(config, args.simulated), out, args.test_share, budgets, args.budget,
+                    registry.build("simulated", config, path=args.simulated).changes() if args.simulated else [], out, args.test_share, budgets, args.budget,
                     args.blocks, progress=lambda text: print(text, file=sys.stderr))
     print(done)
     print(f"tables in {out / 'results.md'}")

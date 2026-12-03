@@ -46,7 +46,8 @@ class CommandLineTest(unittest.TestCase):
         text = settings.read_text(encoding="utf-8")
         for old, new in (('["CHANGE_ME/**/*.c", "CHANGE_ME/**/*.h"]', '["src/*.c", "src/*.h"]'),
                          ('["CHANGE_ME/**/*.c"]', '["test/*.c"]'),
-                         ('tagger = "llm_tagger"', 'tagger = "none"')):
+                         ('tagger = "llm_tagger"', 'tagger = "none"'),
+                         ('min_failures = 10', 'min_failures = 0')):   # the mini history has few
             self.assertIn(old, text)
             text = text.replace(old, new)
         settings.write_text(text, encoding="utf-8")

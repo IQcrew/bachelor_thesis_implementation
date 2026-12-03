@@ -203,6 +203,15 @@ class CommitRecord(Data):
 
 
 @dataclass
+class SimulatedChange(Data):
+    """A change made to fail on purpose, for training only."""
+    sha: str
+    parent: str
+    source_commit: str                      # the real commit it was made from
+    runs: list[TestRun] = field(default_factory=list)
+
+
+@dataclass
 class CatalogChange(Data):
     changed: list[TestCase] = field(default_factory=list)     # new or updated entries
     inactive: list[TestId] = field(default_factory=list)      # no longer found
@@ -312,6 +321,7 @@ class ChangeResult(Data):
     repeat: Metrics                         # only tests that did
     full_time_s: float                      # of all tests that ran
     apfdc: float | None = None
+    tests_total: int = 0                    # tests with a recorded outcome
 
 
 @dataclass

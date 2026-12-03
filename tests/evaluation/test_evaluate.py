@@ -2,7 +2,10 @@
 import json
 import unittest
 
-from tsel.pipelines.evaluate import new_failures, pick_simulated, split_blocks, split_commits
+from tsel import types as t
+from tsel.pipelines.evaluate import new_failures, split_blocks, split_commits
+from tsel.pipelines.fractions import by_count, by_time
+from tsel.pipelines.simulated import pick_simulated
 
 from ..pipelines.test_cli import FILES, MINI, CommandLineTest
 
@@ -23,15 +26,23 @@ class SplitTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             split_blocks(list("abcd"), 0.5, 3)
 
+    def test_a_fraction_of_an_order(self):
+        order = ["a", "b", "c", "d"]
+        self.assertEqual(by_count(order, 50, 4), ["a", "b"])
+        self.assertEqual(by_count(order, 1, 4), ["a"])          # at least one test
+        self.assertEqual(by_count(["a"], 100, 4), ["a"])        # an order may name fewer tests
+        self.assertEqual(by_time(order, {"a": 3, "b": 9, "c": 1, "d": 1}, 25), ["a"])
+        self.assertEqual(by_time(order, {"a": 9, "b": 1, "c": 1, "d": 1}, 25), ["b", "c", "d"])
+
     def test_new_failures_did_not_fail_the_time_before(self):
         commits = [{"a": False, "b": True}, {"a": True, "b": True}, {"b": False}, {"a": True, "b": True}]
         self.assertEqual(new_failures(commits), [{"b"}, {"a"}, set(), {"b"}])
 
     def test_simulated_changes_of_training_commits_only(self):
-        pool = [{"sha": str(i), "simulated": {"source_commit": "abc"[i % 3]}} for i in range(30)]
+        pool = [t.SimulatedChange(str(i), "p", "abc"[i % 3], []) for i in range(30)]
         picked = pick_simulated(pool, {"a", "b"}, n_real=30, share=0.25)
         self.assertEqual(len(picked), 10)
-        self.assertLessEqual({e["simulated"]["source_commit"] for e in picked}, {"a", "b"})
+        self.assertLessEqual({c.source_commit for c in picked}, {"a", "b"})
         self.assertEqual(pick_simulated(pool, {"a"}, 30, 0.0), [])
         self.assertEqual(len(pick_simulated(pool, {"a"}, 30, 0.9)), 10)
         with self.assertRaises(ValueError):
@@ -67,11 +78,24 @@ class EvaluateTest(CommandLineTest):
                          "--test-share", "0.25", "--budgets", "20,100", "--out", out)
         data = json.loads((out / "results.json").read_text(encoding="utf-8"))
         self.assertEqual(set(data), {"methods", "budget", "min_failures", "theta_lo", "little_history",
-                                     "inputs", "simulated", "exploration"})
+                                     "inputs", "simulated", "exploration", "together",
+                                     "fractions by count", "fractions by time"})
         rows = {r["method"]: r for r in data["methods"]}
         self.assertEqual((rows["run all"]["changes"], rows["run all"]["failures"],
                           rows["run all"]["caught"], rows["run all"]["new_failures"]), (2, 2, 2, 1))
         self.assertIn("model (xgboost)", rows)
+        parts = {r["method"]: r for r in data["fractions by count"]}
+        whole = parts["100 %: final output"]
+        self.assertEqual((whole["recall"], whole["fn"], whole["tn"], whole["tests_share"]), (1.0, 0, 0, 1.0))
+        self.assertLess(parts["1 %: final output"]["tests_share"], 0.5)
+        together = {r["method"]: r for r in data["together"]}
+        # the union runs at least what each of its two parts runs
+        self.assertGreaterEqual(together["today + static reach"]["tests"],
+                                max(together["today"]["tests"], together["static analysis alone"]["tests"]))
+        self.assertGreaterEqual(together["today + static reach"]["caught"],
+                                max(together["today"]["caught"], together["static analysis alone"]["caught"]))
+        self.assertIn("proposed + static reach, within the budget", together)
+        self.assertGreater(rows["static analysis, all reached"]["changes"], 0)
         # one label's text is part of another's ("0% asked" in "10% asked")
         self.assertIn("xgboost, 10% asked, 14% used (1), weight 0.5",
                       [r["method"] for r in data["simulated"]])

@@ -69,7 +69,7 @@ class ConfigTest(unittest.TestCase):
             "missing key": TEMPLATE.replace('main_branch = "main"', ""),
             "unknown section": TEMPLATE + "\n[extra]\n",
             "unknown active variant": TEMPLATE.replace('active = "default"', 'active = "short"'),
-            "thresholds": TEMPLATE.replace("theta_lo = 0.01", "theta_lo = 0.9"),
+            "thresholds": TEMPLATE.replace("theta_lo = 0.001", "theta_lo = 0.9"),
             "duration stat": TEMPLATE.replace('duration_stat = "median"', 'duration_stat = "max"'),
             "wrong type": TEMPLATE.replace("min_runs = 1", 'min_runs = "1"'),
             "not toml": "[project",

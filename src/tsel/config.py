@@ -74,6 +74,9 @@ class RiskSettings:
     base_model: str
     min_runs: int
     min_failures: int
+    simulated: str = ""             # file of simulated failing changes to train with; empty = none
+    simulated_share: float = 0.25
+    simulated_weight: float = 0.5
 
 
 @dataclass
@@ -147,6 +150,8 @@ def _check(config: Config) -> None:
         raise ValueError(f"[history] active = {config.history.active!r} is not one of {names}")
     if not set(config.project.register_block_forms) <= {"cast", "address"}:
         raise ValueError("[project] register_block_forms may hold cast and address")
+    if not 0 <= config.risk.simulated_share < 1 or not config.risk.simulated_weight > 0:
+        raise ValueError("[risk] needs 0 <= simulated_share < 1 and simulated_weight above 0")
     if config.snapshots.keep < 0:
         raise ValueError("[snapshots] keep must be 0 or more")
     c = config.campaign

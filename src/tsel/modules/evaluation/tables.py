@@ -10,6 +10,11 @@ COLUMNS = ("method", "failures caught", "new", "repeats", "failing changes", "pr
            "tests per change", "time of full suite", "mean time", "longest change", "APFDc")
 
 
+# a positive is a test that fails; one count per test and change
+CONFUSION = ("method", "changes", "tests run", "time run", "true pos.", "false pos.", "false neg.",
+             "true neg.", "precision", "recall", "accuracy", "failing changes with a failure caught")
+
+
 class Tables:
     name, version = "tables", "1"
 
@@ -26,9 +31,10 @@ class Tables:
         (folder / "results.json").write_bytes((json.dumps(tables, indent=1) + "\n").encode("utf-8"))
         lines = []
         for name, rows in tables.items():
+            columns, cells = (CONFUSION, _confusion) if name.startswith("fractions") else (COLUMNS, _cells)
             lines += [f"## {name}", "", f"{rows[0]['changes']} changes evaluated.", "",
-                      "| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
-            lines += ["| " + " | ".join(_cells(row)) + " |" for row in rows] + [""]
+                      "| " + " | ".join(columns) + " |", "|" + "---|" * len(columns)]
+            lines += ["| " + " | ".join(cells(row)) + " |" for row in rows] + [""]
         (folder / "results.md").write_bytes("\n".join(lines).encode("utf-8"))
 
 
@@ -46,7 +52,12 @@ def _summary(result: MethodResult) -> dict:
     failures = count(lambda c: c.overall.caught + c.overall.missed)
     run = count(lambda c: c.overall.tests_run)
     apfdc = [c.apfdc for c in changes if c.apfdc is not None]
+    total = count(lambda c: c.tests_total)
+    tn = total - run - (failures - caught)
     return {
+        "tp": caught, "fp": run - caught, "fn": failures - caught, "tn": tn,
+        "recall": ratio(caught, failures), "accuracy": ratio(caught + tn, total),
+        "tests_share": ratio(run, total),
         "method": result.method, "changes": count(lambda c: 1),
         "caught": caught, "failures": failures,
         "new_caught": count(lambda c: c.new.caught),
@@ -80,3 +91,16 @@ def _cells(row: dict) -> list[str]:
             of("repeat_caught", "repeat_failures"), of("failing_changes_caught", "failing_changes"),
             percent(row["precision"]), two(row["f1"]), f"{row['tests'] or 0:.1f}",
             percent(row["time_share"]), f"{row['mean_time_s']:.3g} s", f"{row['max_time_s']:.3g} s", two(row["apfdc"])]
+
+
+def _confusion(row: dict) -> list[str]:
+    def number(value):
+        return f"{value:g}" if value == int(value) else f"{value:.1f}"
+
+    def percent(value, digits=0):
+        return "-" if value is None else f"{100 * value:.{digits}f} %"
+
+    return [row["method"], number(row["changes"]), percent(row["tests_share"]), percent(row["time_share"]),
+            *(number(row[k]) for k in ("tp", "fp", "fn", "tn")),
+            *(percent(row[k], 1) for k in ("precision", "recall", "accuracy")),
+            f"{number(row['failing_changes_caught'])} of {number(row['failing_changes'])}"]

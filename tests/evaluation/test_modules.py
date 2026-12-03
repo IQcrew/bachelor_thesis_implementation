@@ -6,7 +6,7 @@ from pathlib import Path
 
 from tsel import types as t
 from tsel.modules.evaluation.baselines import (FailureRate, Random, RecentFailure, RunAll,
-                                               ShortestFirst)
+                                               ShortestFirst, StaticReach)
 from tsel.modules.evaluation.metrics import Metrics
 from tsel.modules.evaluation.tables import Tables
 
@@ -66,10 +66,33 @@ class BaselinesTest(unittest.TestCase):
         self.assertEqual(self.chosen(FailureRate(), 2), [B])
         self.assertEqual(self.chosen(ShortestFirst(), 3), [B, C])
 
+    def test_static_reach_takes_every_reached_test_whatever_the_budget(self):
+        class Graph:
+            def compute(self, ctx, tests):
+                return t.FeatureTable(["static_path"], [x.id for x in tests], [[1.0], [0.0], [1.0]])
+
+        self.assertEqual(self.chosen(StaticReach(Graph()), 0), [A, C])
+
     def test_random_is_repeatable_per_change_and_seed(self):
         self.assertEqual(self.chosen(Random(1), 6), self.chosen(Random(1), 6))
         self.assertEqual(sorted(self.chosen(Random(2), 6)), [A, B, C])
         self.assertGreater(len({tuple(self.chosen(Random(s), 6)) for s in range(20)}), 1)
+
+
+class FractionTablesTest(unittest.TestCase):
+    def test_counts_per_test_and_change(self):
+        def metrics(caught, missed, run):
+            return t.Metrics(caught, missed, time_s=1.0, tests_run=run)
+
+        changes = [t.ChangeResult("c1", metrics(1, 1, 3), metrics(1, 0, 3), metrics(0, 1, 3), 10.0, None, 10),
+                   t.ChangeResult("c2", metrics(0, 0, 2), metrics(0, 0, 2), metrics(0, 0, 2), 10.0, None, 10)]
+        with tempfile.TemporaryDirectory() as folder:
+            Tables().write([t.MethodResult("fractions by count", "10 %: model", changes)], Path(folder))
+            row, = json.loads((Path(folder) / "results.json").read_text(encoding="utf-8"))["fractions by count"]
+            text = (Path(folder) / "results.md").read_text(encoding="utf-8")
+        self.assertEqual((row["tp"], row["fp"], row["fn"], row["tn"], row["tests_share"]), (1, 4, 1, 14, 0.25))
+        self.assertEqual((row["precision"], row["recall"], row["accuracy"]), (0.2, 0.5, 0.75))
+        self.assertIn("| 10 %: model | 2 | 25 % | 10 % | 1 | 4 | 1 | 14 | 20.0 % | 50.0 % | 75.0 % | 1 of 1 |", text)
 
 
 class TablesTest(unittest.TestCase):

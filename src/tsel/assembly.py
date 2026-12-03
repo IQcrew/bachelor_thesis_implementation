@@ -4,7 +4,7 @@ from .config import Config, ConfigError
 from .modules.code.cached_parser import CachedParser
 from .modules.llm.cached_tagger import CachedTagger
 from .pipelines.experiment import Experiment
-from .pipelines.tools import Tools
+from .pipelines.tools import Simulated, Tools
 from .types import CampaignSettings
 
 
@@ -27,6 +27,10 @@ def build_tools(config: Config) -> Tools:
             base_model = config.resolve(config.risk.base_model).read_bytes()
         except OSError as error:
             raise ConfigError(f"[risk] base_model cannot be read: {error}") from error
+    simulated = None
+    if config.risk.simulated:
+        source = build("simulated", path=config.resolve(config.risk.simulated))
+        simulated = Simulated(source.changes(), config.risk.simulated_share, config.risk.simulated_weight)
     return Tools(
         vcs=build("vcs"), parser=parser, indexer=build("indexer"), locator=build("locator"),
         tagger=tagger, features=[build("features", name) for name in config.modules.features],
@@ -39,7 +43,7 @@ def build_tools(config: Config) -> Tools:
         updater=lambda sources: build("catalog_updater", store=store, tagger=tagger, sources=sources),
         settings=CampaignSettings(config.campaign.theta_lo, config.campaign.theta_hi),
         history_variant=config.history.active, main_branch=project.main_branch,
-        base_model=base_model)
+        base_model=base_model, simulated=simulated)
 
 
 def build_experiment(config: Config) -> Experiment:

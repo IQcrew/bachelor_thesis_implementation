@@ -11,7 +11,15 @@ from ..ports.llm import Tagger
 from ..ports.risk import ColdStartScorer, HistoryGate, RiskMerger, RiskModel, TrainingSetBuilder
 from ..ports.snapshot import RunSnapshots
 from ..ports.vcs import VersionControl
-from ..types import CampaignSettings
+from ..types import CampaignSettings, SimulatedChange
+
+
+@dataclass
+class Simulated:
+    """Simulated failing changes to train with, see pipelines/simulated.py."""
+    changes: list[SimulatedChange]
+    share: float                                # of real + simulated commits
+    weight: float                               # of a simulated row; a real one weighs 1
 
 
 @dataclass
@@ -39,6 +47,7 @@ class Tools:
     history_variant: str
     main_branch: str
     base_model: bytes | None = None
+    simulated: Simulated | None = None
 
     def module_versions(self) -> dict[str, str]:
         """Interface -> "name@version", as a round records them."""

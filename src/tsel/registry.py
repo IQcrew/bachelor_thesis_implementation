@@ -13,6 +13,7 @@ INTERFACES = {
     "rater": ("RelevanceRater",),
     "store": ("CatalogStore", "RunStore", "RoundStore", "ModelStore", "CacheStore", "StateStore"),
     "history": ("HistorySource",),
+    "simulated": ("SimulatedSource",),
     "catalog_updater": ("CatalogUpdater",),
     "features": ("FeatureProvider",),
     "input_builder": ("InputBuilder",),
@@ -40,6 +41,7 @@ MODULES["llm"]["local_llama"] = "tsel.modules.llm.local_llama:LocalLlama"
 MODULES["tagger"]["llm_tagger"] = "tsel.modules.llm.llm_tagger:LlmTagger"
 MODULES["store"]["local_files"] = "tsel.modules.store.local_files:LocalFiles"
 MODULES["history"]["history_json"] = "tsel.modules.history.history_json:HistoryJson"
+MODULES["simulated"]["simulated_json"] = "tsel.modules.history.simulated_json:SimulatedJson"
 MODULES["features"]["history"] = "tsel.modules.features.history:History"
 MODULES["features"]["static_graph"] = "tsel.modules.features.static_graph:StaticGraph"
 MODULES["features"]["relevance"] = "tsel.modules.features.relevance:Relevance"
@@ -61,6 +63,7 @@ MODULES["baseline"]["random"] = "tsel.modules.evaluation.baselines:Random"
 MODULES["baseline"]["failure_rate"] = "tsel.modules.evaluation.baselines:FailureRate"
 MODULES["baseline"]["recent_failure"] = "tsel.modules.evaluation.baselines:RecentFailure"
 MODULES["baseline"]["shortest_first"] = "tsel.modules.evaluation.baselines:ShortestFirst"
+MODULES["baseline"]["static_reach"] = "tsel.modules.evaluation.baselines:StaticReach"
 MODULES["snapshots"]["json_folder"] = "tsel.modules.snapshot.json_folder:JsonFolder"
 
 # Where the name comes from: [store] kind, a key of [modules], a default, or the caller.
@@ -70,7 +73,7 @@ DEFAULTS = {"indexer": "graph", "locator": "by_hash", "llm": "local_llama", "dra
             "catalog_updater": "sync", "input_builder": "join", "durations": "run_statistic",
             "history_gate": "min_runs", "risk_merger": "union", "training_set": "from_rounds",
             "change_gate": "entities_and_flag", "evaluator": "metrics", "report": "tables",
-            "snapshots": "json_folder"}
+            "snapshots": "json_folder", "simulated": "simulated_json"}
 CHOSEN_BY_CALLER = {"rater", "baseline"}
 
 

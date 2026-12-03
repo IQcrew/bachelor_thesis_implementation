@@ -37,10 +37,13 @@ days = [7, 28]                           # activity: number of runs in the last 
 [risk]
 base_model = ""                          # shared base model to continue from; empty = from scratch
 min_runs = 1                             # a test with fewer history runs has no history and skips the model
-min_failures = 0                         # failures needed before the model replaces the fixed score
+min_failures = 10                        # failures needed before the model replaces the fixed score
+simulated = ""                           # file of simulated failing changes to train with; empty = none
+simulated_share = 0.25                   # their share of real + simulated commits
+simulated_weight = 0.5                   # weight of a simulated row; a real one weighs 1
 
 [campaign]
-theta_lo = 0.01                          # tests below this risk score are not chosen
+theta_lo = 0.001                         # tests below this risk score are not chosen
 theta_hi = 0.8                           # tests at or above this risk score are always chosen
 duration_stat = "median"                 # duration of a test from its recorded runs: median | mean
 default_duration_s = 0                   # for tests without a duration; 0 = median of the known tests

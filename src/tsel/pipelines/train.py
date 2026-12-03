@@ -3,6 +3,7 @@ import dataclasses
 
 from ..ports.snapshot import SnapshotRun
 from ..types import ModelMeta
+from .simulated import add_simulated
 from .tools import Tools
 
 
@@ -16,6 +17,8 @@ def train_step(tools: Tools, run: SnapshotRun) -> str | None:
     data = tools.training_set.build(tools.store.rounds(), tools.store.runs())
     if not data.labels:
         return None
+    if tools.simulated:
+        data = add_simulated(tools, data)
     run.step("training_set", data)
     blob = tools.risk.train(data.rows, data.labels, data.weights, tools.base_model)
     state = tools.store.state()

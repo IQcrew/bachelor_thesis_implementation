@@ -2,7 +2,9 @@
 own order while they fit into the budget (one that does not fit is skipped); run_all takes all."""
 import random
 
+from ...ports.features import FeatureProvider
 from ...types import Campaign, CampaignItem, ChangeContext, TestCase, TestId
+from ..features.static_graph import StaticGraph
 
 
 class _Ordered:
@@ -29,6 +31,28 @@ class RunAll(_Ordered):
 
     def order(self, ctx, tests, durations):
         return tests
+
+
+class StaticReach(_Ordered):
+    """Static analysis alone: every test that the dependency graph reaches from the change,
+    whatever the budget. No history, score or model."""
+    name, limited = "static_reach", False
+
+    def __init__(self, graph: FeatureProvider):
+        self.graph = graph
+
+    @classmethod
+    def from_settings(cls, config):
+        return cls(StaticGraph.from_settings(config))
+
+    def choose(self, ctx, tests, durations, budget_s):
+        table = self.graph.compute(ctx, tests)
+        column = table.columns.index("static_path")
+        self.reached = {test for test, row in zip(table.tests, table.values) if row[column]}
+        return super().choose(ctx, tests, durations, budget_s)
+
+    def order(self, ctx, tests, durations):
+        return [test for test in tests if test in self.reached]
 
 
 class Random(_Ordered):

@@ -23,6 +23,7 @@ class Sample:
     scores: dict[TestId, float]                 # fixed score (static analysis and relevance)
     no_change: bool                             # the ChangeGate: nothing to run
     outcomes: list[TestRun]
+    reached: list[TestId]                       # by the static analysis baseline (needs the graph)
 
 
 class _Silent(SnapshotRun):
@@ -65,9 +66,12 @@ def collect(exp: Experiment, base: str, head: str, outcomes: list[TestRun], main
         scores = tools.cold_start.risk(tools.input_builder.join(
             list(groups.values()) or [FeatureTable([], ids, [[] for _ in ids])]))
     nothing = tools.change_gate.no_functional_change(analysis.changed, change_tags)
+    # Which tests it takes depends on no budget or duration; the real ones are set later.
+    static = exp.baseline("static_reach", 0).choose(context, tests, {x.id: 1.0 for x in tests}, 0)
     # The graphs are large, and all inputs that need them are computed.
     context = dataclasses.replace(context, index=None, old_index=None, changed=[])
-    return Sample(head, context, tests, groups, scores, nothing, outcomes)
+    return Sample(head, context, tests, groups, scores, nothing, outcomes,
+                  [item.test for item in static.items])
 
 
 def inputs(exp: Experiment, sample: Sample, history: FeatureProvider, runs: list[TestRun]) -> FeatureTable:

@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from typing import Protocol
 
-from ..types import CommitRecord
+from ..types import CommitRecord, SimulatedChange
 from .base import Module
 from .errors import ModuleError
 
@@ -17,3 +17,9 @@ class HistorySource(Module, Protocol):
 
     def commits(self) -> Iterable[CommitRecord]:
         """Each commit once, with its runs, in the order of the source."""
+
+
+class SimulatedSource(Module, Protocol):
+    """Read simulated failing changes."""
+
+    def changes(self) -> list[SimulatedChange]: ...

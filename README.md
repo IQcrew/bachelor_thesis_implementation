@@ -120,6 +120,7 @@ The design keeps room for these (interfaces, immutable cache, provisional flag),
 | `RelevanceRater` | rate a test for a change directly with the model (later, if tag overlap is too weak) | - |
 | `CatalogStore`, `RunStore`, `RoundStore`, `ModelStore`, `CacheStore`, `StateStore` | keep one kind of data each | `local_files` implements all six |
 | `HistorySource` | read old results | `history_json` |
+| `SimulatedSource` | read simulated failing changes, for training only | `simulated_json` |
 | `CatalogUpdater` | bring the catalog in line with the parsed tests (C) | `sync` |
 | `FeatureProvider` | compute one input group | `history`, `static_graph`, `relevance` |
 | `InputBuilder` | join the groups into one row per test | `join` |
@@ -194,6 +195,8 @@ class StateStore(Protocol):        # last analysed main commit, active model ver
 
 class HistorySource(Protocol):
     def commits(self) -> Iterable[CommitRecord]: ...                     # commit, its runs, full_run
+class SimulatedSource(Protocol):
+    def changes(self) -> list[SimulatedChange]: ...                      # training only, never history
 class CatalogUpdater(Protocol):
     def update(self, found: list[FoundTest], before: list[FoundTest]) -> CatalogChange: ...
 
@@ -297,7 +300,7 @@ bachelor_thesis_implementation/
 │   │   ├── code/       c_raw/  cached_parser.py  graph.py  by_hash.py  (later: external_process.py)
 │   │   ├── llm/        local_llama.py  api.py  llm_tagger.py  cached_tagger.py  none.py  llm_drafter.py
 │   │   ├── store/      local_files.py
-│   │   ├── history/    history_json.py
+│   │   ├── history/    history_json.py  simulated_json.py
 │   │   ├── catalog/    sync.py
 │   │   ├── features/   history.py  static_graph.py  relevance.py  join.py  run_statistic.py
 │   │   ├── risk/       min_runs.py  union.py  xgboost_model.py  logreg_model.py  fixed_score.py  from_rounds.py
@@ -389,10 +392,13 @@ days = [7, 28]                           # activity: number of runs in the last 
 [risk]
 base_model = ""                          # shared base model to continue from; empty = from scratch
 min_runs = 1                             # a test with fewer runs used by the history inputs skips the model
-min_failures = 0                         # failures needed before the model replaces the fixed score
+min_failures = 10                        # failures needed before the model replaces the fixed score
+simulated = ""                           # file of simulated failing changes to train with; empty = none
+simulated_share = 0.25                   # their share of real + simulated commits
+simulated_weight = 0.5                   # weight of a simulated row; a real one weighs 1
 
 [campaign]
-theta_lo = 0.01                          # tests below this risk score are not chosen
+theta_lo = 0.001                         # tests below this risk score are not chosen
 theta_hi = 0.8                           # tests at or above this risk score are always chosen
 duration_stat = "median"                 # duration of a test from its recorded runs: median | mean
 default_duration_s = 0                   # for tests without a duration; 0 = median of the known tests
@@ -626,7 +632,7 @@ Predict first, update after, so every prediction is on unseen data (walk-forward
 - The commits of main with recorded runs are split in time, `--test-share` held out (default 0.2). Nothing before the split is counted, so a warm-up is never in a metric. A model is trained once on the older commits and not updated. With `--blocks N` the held-out part is cut into N consecutive blocks, each with a model trained on all commits before it (rolling evaluation, for histories whose failures one split misses), and the results are pooled. The history inputs of a held-out commit use the real runs of all earlier commits.
 - Budgets are percent of the median time of all tests of a training commit.
 - `--simulated` adds simulated failing changes as training rows only, never as history or as evaluated changes, and only those made from a training commit.
-- Methods: model (xgboost, logreg), fixed score only (static analysis and relevance), random (mean of 10 seeds), failure rate, most recent failure, shortest first, run all. Compared at one budget: `min_failures`, `theta_lo`, the little-history variants, input groups left out, the share and weight of simulated changes, and the exploration share (only chosen and random runs get recorded; the random ones count as history).
+- Methods: model (xgboost, logreg), fixed score only (static analysis and relevance), static analysis alone (every test the dependency graph reaches from the change, whatever the budget), random (mean of 10 seeds), failure rate, most recent failure, shortest first, run all. Compared at one budget: `min_failures`, `theta_lo`, the little-history variants, input groups left out, the share and weight of simulated changes, and the exploration share (only chosen and random runs get recorded; the random ones count as history). Two more tables cut every method's order of the tests at 1 to 100 % of their number and of their time and count true and false positives and negatives per test and change (a positive is a failing test), precision, recall, accuracy and the failing changes with a failure caught; no budget, risk cut-off or change gate applies there.
 - Failures are also counted separately as new (the test did not fail at its last run) and repeated.
 - The compared settings are measured on the held-out commits, so a default picked from these tables is tuned on the data it is reported on.
 - Not built: base model, the history window variants, retraining after every commit, time of the tool itself. Evaluate reads nothing from the workspace's runs or models and changes only its cache and report.
@@ -769,7 +775,7 @@ tsel evaluate --ws <dir> --history history.json [--simulated simulated.json] [--
 
 Without installing a script the commands are run as `.venv\Scripts\python.exe -m tsel ...`.
 
-**Built:** `init`, `add-tests`, `import`, `select`, `update`, `train`, `replay` (without `--evaluate`), `evaluate`. **Not built:** `tags`, `base`, and training on simulated changes outside `evaluate`.
+**Built:** `init`, `add-tests`, `import`, `select`, `update`, `train`, `replay` (without `--evaluate`), `evaluate`. **Not built:** `tags`, `base`.
 
 **Choices of the pipelines** (open to change):
 
@@ -777,6 +783,7 @@ Without installing a script the commands are run as `.venv\Scripts\python.exe -m
 - A recorded run counts as chosen by the tool if the commit's round has a campaign that was not in recall mode, the test is in it, and the results are not a full run.
 - `update` keeps the round that `select` made for the commit, so training uses the inputs at decision time. Results of an older commit than the last analysed one change neither the catalog nor the pointer.
 - While there is no model, every test gets the fixed score.
+- Simulated failing changes (`[risk] simulated`, off by default) are added to every training as rows of their own, weighted `simulated_weight`: only those made from a commit with recorded runs, so many that they are `simulated_share` of real and simulated. Their inputs are built as of the date of that commit and kept in the cache. Their runs are never recorded, so they are no history and do not count towards `min_failures`. Their commits must be in the repository.
 - `replay` predicts in recall mode and needs a workspace without runs.
 - Results file: `examples/results.example.json`.
 

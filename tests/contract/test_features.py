@@ -1,5 +1,6 @@
 """Contracts of the implementations of the feature, duration and cold-start interfaces, built from
 the template settings as the pipelines will build them."""
+import dataclasses
 import unittest
 from pathlib import Path
 
@@ -44,7 +45,9 @@ class FeatureModulesContract(unittest.TestCase):
 
     def test_from_inputs_to_one_risk_list(self):
         rows = plain(self, build("input_builder").join(self.groups()))
-        with_history, without = build("history_gate").split(rows.tests, CONTEXT.runs)
+        # the template waits for more failures than this context has
+        few = dataclasses.replace(CONFIG, risk=dataclasses.replace(CONFIG.risk, min_failures=0))
+        with_history, without = registry.build("history_gate", few).split(rows.tests, CONTEXT.runs)
         self.assertEqual((with_history, without), ([ONE.id], [TWO.id]))
         scores = build("cold_start").risk(rows)
         self.assertEqual(set(scores), set(rows.tests))
