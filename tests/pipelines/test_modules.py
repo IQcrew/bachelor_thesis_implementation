@@ -94,9 +94,9 @@ class CachedParserTest(unittest.TestCase):
         calls, cache = [], fakes.FakeStore()
 
         class Parser(fakes.FakeParser):
-            def parse_file(self, path, content):
+            def parse_file(self, path, content, is_test=None):
                 calls.append(path)
-                return super().parse_file(path, content)
+                return super().parse_file(path, content, is_test)
 
         cached = CachedParser(Parser(), cache, {"macros": ["T"]})
         first = cached.parse_file("test/a.c", "x")

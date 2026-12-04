@@ -38,7 +38,7 @@ class _Silent(SnapshotRun):
         pass
 
 
-def replay(tools: Tools, history: HistorySource, budget_s: float, warmup: int = 0,
+def replay(tools: Tools, history: HistorySource, budget_s: float | None = None, warmup: int = 0,
            train_every: int = 1, progress: Callable[[str], None] = lambda text: None) -> Replay:
     """From the first to the last commit of main that the history knows. train_every: train after
     every n-th commit that has results."""

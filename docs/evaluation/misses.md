@@ -153,7 +153,7 @@ Missed at 5 % (3 of 61 tests); caught at 10 % (6 tests). The tool's own choice (
 
 Missed at 5 % (6 of 128 tests); **also missed** at 10 % (13 tests). The tool's own choice (20 % budget) included a failing test (10 tests chosen).
 
-**Why:** A **new** failure. The change removes `pwm_output_enable(false)` from `motor_fault`; `test_overcurrent_trips` reaches it through `motor_current_loop` (distance 2) and is the nearest test that does (fixed score 0.50, others 0.33). The model still gave it risk 0.006 and put it 15th. The test had run only once before, so its history said almost nothing, and the tree-size inputs pushed it down.
+**Why:** A **new** failure. The change removes `pwm_output_enable(false)` from `motor_fault`; `test_overcurrent_trips` reaches it through `motor_current_loop` (distance 2) and is one of 8 tests that do so at that distance (fixed score 0.50). The model still gave it risk 0.006 and put it 15th, last of those eight. The test had run only once before, so its history said almost nothing, and the tree-size inputs pushed it down.
 
 - Real commit. Files: `src/app/motor.c`
 - Changed entities (1): `motor_fault(motor_t*)`

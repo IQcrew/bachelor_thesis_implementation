@@ -22,6 +22,7 @@ class Decl:
     static: bool = False
     interrupt: bool = False
     constants: list[str] = field(default_factory=list)
+    macro: str = ""                 # of a test definition, e.g. ZTEST; name is then the test's
 
 
 def split(tokens: list[Token]) -> tuple[list[Decl], list[str]]:

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from ..ports.campaign import CampaignBuilder, ChangeGate
 from ..ports.catalog import CatalogUpdater
 from ..ports.code import ChangeLocator, CodeIndexer, SourceParser
+from ..ports.files import FileLister
 from ..ports.features import DurationProvider, FeatureProvider, InputBuilder, InputTransform
 from ..ports.llm import Tagger
 from ..ports.risk import ColdStartScorer, HistoryGate, RiskMerger, RiskModel, TrainingSetBuilder
@@ -50,6 +51,7 @@ class Tools:
     main_branch: str
     base_model: bytes | None = None
     simulated: Simulated | None = None
+    files: FileLister | None = None             # None = which files are tests is not known
 
     def module_versions(self) -> dict[str, str]:
         """Interface -> "name@version", as a round records them."""

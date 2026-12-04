@@ -38,7 +38,10 @@ class CampaignBuilderContract(unittest.TestCase):
         risks = {"a": 0.9, "b": 0.5, "c": 0.0}
         durations = {"a": 2.0, "b": 1.0, "c": 1.0}
         settings = t.CampaignSettings(CONFIG.campaign.theta_lo, CONFIG.campaign.theta_hi)
-        for builder in (registry.build("campaign", CONFIG), fakes.FakeCampaign()):
+        # the template's overhead_s is left out here: the fake's efficiency is risk / duration
+        real = registry.build("campaign", CONFIG)
+        real = real.with_settings(overhead_s=0.0) if hasattr(real, "with_settings") else real
+        for builder in (real, fakes.FakeCampaign()):
             with self.subTest(builder=builder.name):
                 self.assertTrue(builder.name and builder.version)
                 campaign = plain(self, builder.build(risks, durations, 10.0, settings))

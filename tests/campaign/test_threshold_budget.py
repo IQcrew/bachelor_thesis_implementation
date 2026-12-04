@@ -1,7 +1,9 @@
+import math
 import unittest
 
 from tsel import types as t
-from tsel.modules.campaign.threshold_budget import ThresholdBudget
+from tsel.modules.campaign.threshold_budget import ThresholdBudget, average_share_threshold
+from tsel.pipelines.common import MIN_HISTORY, average_campaign
 
 SETTINGS = t.CampaignSettings(theta_lo=0.1, theta_hi=0.8)
 
@@ -103,10 +105,77 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(self.chosen(tests, 80, stretch=0.5, stretch_risk=0.9), ["a"])
         self.assertEqual(self.chosen(tests, 80, stretch=0.1, stretch_risk=0.5), ["a"])    # 100 s is over 88
 
+    def test_overhead_is_in_the_score_only(self):
+        tests = {"a": (0.05, 0.01), "b": (0.4, 1.0)}
+        risks, durations = {n: r for n, (r, _) in tests.items()}, {n: d for n, (_, d) in tests.items()}
+        plain = ThresholdBudget().build(risks, durations, 100, self.SETTINGS)
+        padded = ThresholdBudget(overhead_s=1.0).build(risks, durations, 100, self.SETTINGS)
+        self.assertEqual([i.test for i in plain.items], ["a", "b"])
+        self.assertEqual([i.test for i in padded.items], ["b", "a"])
+        item = {i.test: i for i in padded.items}["a"]
+        self.assertEqual(item.duration_s, 0.01)                   # the real duration
+        self.assertAlmostEqual(item.efficiency, 0.05 / 1.01)
+        # the budget counts the real durations: both fit into 1.01 s
+        self.assertEqual(len(ThresholdBudget(overhead_s=1.0).build(risks, durations, 1.01, self.SETTINGS).items), 2)
+
+    def test_with_settings_changes_only_what_is_named(self):
+        builder = ThresholdBudget("hazard", 0.5, overhead_s=0.5).with_settings(overhead_s=0.0)
+        self.assertEqual((builder.score, builder.exponent, builder.overhead_s), ("hazard", 0.5, 0.0))
+
     def test_wrong_setting(self):
-        for kwargs in ({"score": "log"}, {"exponent": -1.0}, {"stretch": -0.1}):
+        for kwargs in ({"score": "log"}, {"exponent": -1.0}, {"stretch": -0.1}, {"overhead_s": -1.0}):
             with self.assertRaises(ValueError):
                 ThresholdBudget(**kwargs)
+
+
+class AverageModeTest(unittest.TestCase):
+    SETTINGS = t.CampaignSettings(theta_lo=0.01, theta_hi=0.95)
+
+    def test_min_score_ignores_the_budget(self):
+        risks, durations = {"a": 0.5, "b": 0.1, "c": 0.4}, {"a": 1.0, "b": 1.0, "c": 4.0}
+        got = ThresholdBudget(min_score=0.1).build(risks, durations, 0.0, self.SETTINGS)
+        self.assertEqual([i.test for i in got.items], ["a", "b", "c"])    # scores 0.5, 0.1 and 0.1 (0.4 / 4)
+        got = ThresholdBudget(min_score=0.11).build(risks, durations, 0.0, self.SETTINGS)
+        self.assertEqual([i.test for i in got.items], ["a"])
+
+    def test_the_threshold_gives_the_target_share_on_average(self):
+        builder = ThresholdBudget()
+        changes = [({"a": 0.5, "b": 0.2}, {"a": 1.0, "b": 1.0}), ({"a": 0.1, "b": 0.05}, {"a": 1.0, "b": 1.0})]
+        # half the suite time on average: a and b of the first change would be 1.0, so take only a
+        self.assertEqual(average_share_threshold(builder, changes, 0.25, self.SETTINGS), 0.5)
+        self.assertEqual(average_share_threshold(builder, changes, 0.0, self.SETTINGS), math.inf)
+        self.assertEqual(average_share_threshold(builder, changes, 1.0, self.SETTINGS), 0.05)
+
+
+class AverageCampaignTest(unittest.TestCase):
+    RISKS = {"a": 0.5, "b": 0.2, "c": 0.05, "d": 0.3}
+    DURATIONS = {"a": 1.0, "b": 1.0, "c": 1.0, "d": 1.0}
+
+    def settings(self, **kwargs):
+        return t.CampaignSettings(0.01, 0.95, **{"target_share": 0.5, **kwargs})
+
+    def test_with_little_history_the_budget_is_the_target_share_of_the_suite(self):
+        got = average_campaign(ThresholdBudget(), [], self.RISKS, self.DURATIONS, self.settings())
+        self.assertEqual([i.test for i in got.items], ["a", "d"])        # 2 of 4 s, the best two
+        self.assertEqual(got.budget_s, 2.0)
+
+    def test_with_history_the_threshold_gives_the_average(self):
+        past = [(self.RISKS, self.DURATIONS)] * MIN_HISTORY
+        got = average_campaign(ThresholdBudget(), past, self.RISKS, self.DURATIONS, self.settings())
+        self.assertEqual([i.test for i in got.items], ["a", "d"])
+        quiet = [({k: 0.0 for k in self.RISKS}, self.DURATIONS)] * MIN_HISTORY      # nothing ever to run
+        got = average_campaign(ThresholdBudget(), quiet + past[:MIN_HISTORY], self.RISKS, self.DURATIONS,
+                               self.settings(target_share=0.5, window=2 * MIN_HISTORY))
+        self.assertEqual(len(got.items), 4)     # half of the changes run nothing: the others may use everything
+
+    def test_the_cap_drops_the_lowest_scores(self):
+        past = [(self.RISKS, self.DURATIONS)] * MIN_HISTORY
+        got = average_campaign(ThresholdBudget(), past, self.RISKS, self.DURATIONS,
+                               self.settings(target_share=0.75, cap_share=1.0))
+        self.assertEqual([i.test for i in got.items], ["a", "d", "b"])   # the limit is 3 s of 4 s
+        got = average_campaign(ThresholdBudget(), past, self.RISKS, self.DURATIONS,
+                               self.settings(target_share=0.75, cap_share=0.5))
+        self.assertEqual([i.test for i in got.items], ["a"])             # the limit is 1.5 s
 
 
 if __name__ == "__main__":

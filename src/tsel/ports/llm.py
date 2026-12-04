@@ -1,6 +1,6 @@
 from typing import Protocol
 
-from ..types import ChangeTags, Diff, SourceFile, TagSet, TestCase, TestTags
+from ..types import ChangeLabels, ChangeTags, Diff, SourceFile, TagSet, TestCase, TestTags
 from .base import Module
 from .errors import ModuleError
 
@@ -22,6 +22,9 @@ class Tagger(Module, Protocol):
 
     def tag_change(self, diff: Diff, tagset: TagSet) -> ChangeTags:
         """With the "no functional change" flag."""
+
+    def classify_change(self, diff: Diff) -> ChangeLabels:
+        """Its kind, from the closed list; asked only if the change_labels inputs are on."""
 
     def tag_test(self, test: TestCase, source: str, tagset: TagSet) -> TestTags:
         """Tags of the set, and suggestions for tags it lacks."""

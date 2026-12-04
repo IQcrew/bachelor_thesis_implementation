@@ -14,5 +14,6 @@ llm/
 examples/rtdrive/
 examples/rtdrive_v1/
 examples/cjson/
+examples/cjson_v1/
 examples/_build/
 examples/*.log

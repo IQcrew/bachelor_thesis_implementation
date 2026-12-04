@@ -15,15 +15,15 @@ class CachedParser:
         self.parser, self.cache, self.settings = parser, cache, settings
         self.name, self.version = parser.name, parser.version
 
-    def parse_file(self, path: str, content: str) -> FileFacts:
+    def parse_file(self, path: str, content: str, is_test: bool | None = None) -> FileFacts:
         digest = content_hash(content.encode("utf-8", "surrogatepass"))
-        key = "facts:" + cache_key(digest, f"{self.name}@{self.version}", {**self.settings, "path": path})
+        key = "facts:" + cache_key(digest, f"{self.name}@{self.version}", {**self.settings, "path": path, "is_test": is_test})
         kept = self.cache.get(key)
         if kept is not None:
             try:
                 return from_dict(FileFacts, json.loads(kept))
             except ValueError:
                 pass                            # a damaged entry: parse again
-        facts = self.parser.parse_file(path, content)
+        facts = self.parser.parse_file(path, content, is_test)
         self.cache.put(key, json.dumps(to_dict(facts)).encode("utf-8"))
         return facts

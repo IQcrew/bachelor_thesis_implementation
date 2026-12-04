@@ -1,6 +1,6 @@
 # Pipeline timing: one `tsel select` per project
 
-Measured on 2026-12-03. Seconds of wall-clock time.
+Measured on 2026-12-03 with the CPU model server. Seconds of wall-clock time. **Since then** the model server runs on the GPU by default (`scripts/start_llm.ps1`) and `import xgboost` hides scikit-learn; neither is in the numbers below, which are to be measured again.
 
 ## Result
 

@@ -18,4 +18,5 @@ class CampaignBuilder(Module, Protocol):
 
     def build(self, risks: dict[TestId, float], durations: dict[TestId, float],
               budget_s: float, settings: CampaignSettings) -> Campaign:
-        """efficiency = risk / duration; items in decreasing efficiency."""
+        """efficiency = risk / duration (an implementation may add an overhead to the duration, here
+        and only here); items in decreasing efficiency."""

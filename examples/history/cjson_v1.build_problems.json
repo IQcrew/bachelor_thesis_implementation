@@ -1,0 +1,8 @@
+[
+ {
+  "sha": "c06d8264d010186c3ac98fd1eaccf9b2ba735728",
+  "errors": [
+   "cJSON_Utils.c: cJSON_Utils.c: In function 'compare_double':\ncJSON_Utils.c:112:32: error: 'CJSON_DOUBLE_PRECIION' undeclared (first use in this function); did you mean 'CJSON_DOUBLE_PRECISION'?\n  112 |     return (fabs(a - b) <= a * CJSON_DOUBLE_PRECIION);\n      |                                ^~~~~~~~~~~~~~~~~~~~~\n      |                                CJSON_DOUBLE_PRECISION\ncJSON_Utils.c:112:32: note: each und"
+  ]
+ }
+]

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from ..modules.risk.fixed_score import as_column
 from ..ports.features import InputTransform
 from ..ports.snapshot import SnapshotRun
-from ..types import (ChangeContext, ChangeTags, CodeIndex, CommitInfo, Diff, Entity, FeatureTable,
+from ..types import (Campaign, ChangeContext, ChangeLabels, ChangeTags, CodeIndex, CommitInfo, Diff, Entity, FeatureTable,
                      FileFacts, FoundTest, Round, TestCase, TestId, TestRun)
 from .tools import Tools
 
@@ -35,13 +35,29 @@ def parent_of(commit: CommitInfo) -> str:
     return commit.parents[0] if commit.parents else ""
 
 
+def classify(tools: Tools, diff: Diff) -> ChangeLabels | None:
+    """The labels of the change, if the model is on and its inputs are used."""
+    if tools.tagger and any(p.name == "change_labels" for p in tools.features):
+        return tools.tagger.classify_change(diff)
+    return None
+
+
 def facts_at(tools: Tools, commit: str) -> tuple[dict[str, str], list[FileFacts]]:
     """(path -> content, the facts of every file) at a commit; "" = nothing there."""
     if not commit:
         return {}, []
     files = tools.vcs.files_at(commit).files
+    listed = tools.files.list_files([f.path for f in files]) if tools.files else None
+    tests = set(listed.tests) if listed else set()
     return ({f.path: f.content for f in files},
-            [tools.parser.parse_file(f.path, f.content) for f in files])
+            [tools.parser.parse_file(f.path, f.content, f.path in tests if listed else None)
+             for f in files])
+
+
+def keep_file_list(tools: Tools, sources: dict[str, str], run: SnapshotRun) -> None:
+    """The list of source and test files, as the step "files" of the run's snapshot."""
+    if tools.files:
+        run.step("files", tools.files.list_files(sorted(sources)))
 
 
 def analyse(tools: Tools, base: str, head: str, run: SnapshotRun) -> Analysis:
@@ -51,6 +67,7 @@ def analyse(tools: Tools, base: str, head: str, run: SnapshotRun) -> Analysis:
     diff = run.step("diff", tools.vcs.diff(base, info.sha))
     _, old = facts_at(tools, base)
     sources, new = facts_at(tools, info.sha)
+    keep_file_list(tools, sources, run)
     paths = {p for f in diff.files for p in (f.path, f.old_path) if p}
     run.step("facts_old", [facts for facts in old if facts.path in paths])
     run.step("facts_new", [facts for facts in new if facts.path in paths])
@@ -77,13 +94,18 @@ def build_inputs(tools: Tools, analysis: Analysis, run: SnapshotRun) -> Inputs:
         tests.append(test)
     change_tags = tools.tagger.tag_change(analysis.diff, tagset) if tools.tagger else None
     run.step("change_tags", change_tags)
+    labels = classify(tools, analysis.diff)
+    if labels is not None:
+        run.step("change_labels", labels)
     run.step("tests", tests)
     older = tools.store.runs(before=head.date)
     if not tests:
         return Inputs(tests, FeatureTable(), {}, change_tags, older)
     commits = [c.sha for c in tools.vcs.main_commits(analysis.base)] if analysis.base else []
     context = ChangeContext(analysis.base, head, analysis.diff, analysis.changed, analysis.index,
-                            change_tags, older, commits, analysis.old_index)
+                            change_tags, older, commits, analysis.old_index,
+                            {tag.name: tag.group for tag in tagset.tags if tag.group}, labels,
+                            {tag.name: tag.category for tag in tagset.tags if tag.category})
     groups = [run.step(f"features_{p.name}", p.compute(context, tests)) for p in tools.features]
     table = tools.input_builder.join(groups)
     scores = run.step("fixed_score", tools.cold_start.risk(table))
@@ -102,3 +124,29 @@ def rows_of(table: FeatureTable, tests: list[TestId]) -> FeatureTable:
     """The rows of the given tests, in that order."""
     rows = dict(zip(table.tests, table.values))
     return FeatureTable(list(table.columns), list(tests), [rows[test] for test in tests])
+
+
+MIN_HISTORY = 10        # average mode: earlier changes needed before the threshold is tuned
+
+
+def average_campaign(builder, past: list[tuple[dict, dict]], risks: dict, durations: dict, settings) -> Campaign:
+    """Average mode: no budget per change. The tests whose efficiency score is at least a threshold
+    run, and the threshold is tuned on the last `settings.window` earlier changes (their risks and
+    durations; a change with nothing to run counts with risks 0) so that on average the changes use
+    `settings.target_share` of their suite time. With fewer than MIN_HISTORY earlier changes the
+    campaign has a budget of that share of this change's suite time. cap_share > 0: one change takes
+    at most that many times the target; the lowest scores go first (tests at theta_hi stay)."""
+    whole = sum(durations.get(test, 0.0) for test in risks)
+    recent = past[-settings.window:]
+    if len(recent) < MIN_HISTORY:
+        return builder.build(risks, durations, settings.target_share * whole, settings)
+    threshold = builder.average_threshold(recent, settings.target_share, settings)
+    campaign = builder.with_settings(min_score=threshold).build(risks, durations, 0.0, settings)
+    if settings.cap_share > 0:
+        limit, used, kept = settings.cap_share * settings.target_share * whole, 0.0, []
+        for item in campaign.items:             # in decreasing efficiency
+            if item.risk >= settings.theta_hi or used + item.duration_s <= limit:
+                kept.append(item)
+                used += item.duration_s
+        campaign = Campaign(kept, 0.0)
+    return campaign

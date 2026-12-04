@@ -20,11 +20,10 @@ from collections.abc import Callable
 from pathlib import Path
 from statistics import median
 
-from ..modules.campaign.threshold_budget import ThresholdBudget
 from ..ports.history import HistorySource
 from ..types import (Campaign, CampaignItem, CampaignSettings, ChangeResult, CommitRecord, FeatureTable,
                      MethodResult, Round, SimulatedChange, TrainingSet)
-from .common import parent_of, training_rounds
+from .common import average_campaign, parent_of, training_rounds
 from .experiment import Experiment
 from .fractions import FRACTIONS, by_count, by_time
 from .samples import Sample, collect, inputs, older
@@ -49,6 +48,8 @@ class Setting:
     sim_weight: float = SIM_WEIGHT
     theta_lo: float | None = None
     theta_hi: float | None = None
+    average: bool = False           # average mode: the share is the target of the average, not a budget per change
+    cap: float | None = None        # average mode: most one change takes, in targets (None = as the workspace says)
     campaign: tuple = ()            # ThresholdBudget settings as (name, value) pairs; () = as the workspace says
     fixed_only: bool = False        # no model: the fixed score for every test
     reach: str = ""                 # also run what the graph reaches: union | within (the budget)
@@ -71,22 +72,40 @@ COMPARISONS = {
 # How the campaign builder ranks the tests (the model and everything else as the workspace says).
 # "linear" is the rule up to now. The thresholds are those of the workspace unless a row says so.
 COMPARISONS["campaign_score"] = [
-    ("linear (risk / duration)", Setting()),
-    ("risk / duration^0.75", Setting(campaign=(("score", "duration_power"), ("exponent", 0.75)))),
-    ("risk / duration^0.5", Setting(campaign=(("score", "duration_power"), ("exponent", 0.5)))),
-    ("risk / duration^0.25", Setting(campaign=(("score", "duration_power"), ("exponent", 0.25)))),
-    ("risk only (duration^0)", Setting(campaign=(("score", "duration_power"), ("exponent", 0.0)))),
-    ("risk^2 / duration", Setting(campaign=(("score", "risk_power"), ("exponent", 2.0)))),
-    ("risk^3 / duration", Setting(campaign=(("score", "risk_power"), ("exponent", 3.0)))),
-    ("-ln(1 - risk) / duration", Setting(campaign=(("score", "hazard"),))),
-    ("-ln(1 - risk) / duration^0.5", Setting(campaign=(("score", "hazard"), ("exponent", 0.5)))),
-    ("linear, always run risk >= 0.5", Setting(theta_hi=0.5)),
-    ("linear, always run risk >= 0.3", Setting(theta_hi=0.3)),
-    ("linear, risk >= 0.3 may stretch the budget by 50 %",
-     Setting(campaign=(("stretch", 0.5), ("stretch_risk", 0.3)))),
-    ("risk / duration^0.5, risk >= 0.3 may stretch by 50 %",
-     Setting(campaign=(("score", "duration_power"), ("exponent", 0.5), ("stretch", 0.5), ("stretch_risk", 0.3)))),
+    # overhead_s 0 = the duration alone, as before; the others add it to the duration in the score
+    (label, Setting(theta_hi=hi, campaign=(("overhead_s", overhead),) + extra))
+    for label, hi, overhead, extra in (
+        ("linear (risk / duration)", None, 0.0, ()),
+        ("risk / duration^0.75", None, 0.0, (("score", "duration_power"), ("exponent", 0.75))),
+        ("risk / duration^0.5", None, 0.0, (("score", "duration_power"), ("exponent", 0.5))),
+        ("risk / duration^0.25", None, 0.0, (("score", "duration_power"), ("exponent", 0.25))),
+        ("risk only (duration^0)", None, 0.0, (("score", "duration_power"), ("exponent", 0.0))),
+        ("risk^2 / duration", None, 0.0, (("score", "risk_power"), ("exponent", 2.0))),
+        ("risk^3 / duration", None, 0.0, (("score", "risk_power"), ("exponent", 3.0))),
+        ("-ln(1 - risk) / duration", None, 0.0, (("score", "hazard"),)),
+        ("-ln(1 - risk) / duration^0.5", None, 0.0, (("score", "hazard"), ("exponent", 0.5))),
+        ("linear, always run risk >= 0.5", 0.5, 0.0, ()),
+        ("linear, always run risk >= 0.3", 0.3, 0.0, ()),
+        ("linear, risk >= 0.3 may stretch the budget by 50 %", None, 0.0, (("stretch", 0.5), ("stretch_risk", 0.3))),
+        ("risk / duration^0.5, risk >= 0.3 may stretch by 50 %", None, 0.0,
+         (("score", "duration_power"), ("exponent", 0.5), ("stretch", 0.5), ("stretch_risk", 0.3))),
+        ("linear, overhead 0.5 s", None, 0.5, ()),
+        ("linear, overhead 1 s", None, 1.0, ()),
+        ("-ln(1 - risk) / (duration + 0.5 s)", None, 0.5, (("score", "hazard"),)),
+        ("risk / (duration + 0.5 s)^0.5", None, 0.5, (("score", "duration_power"), ("exponent", 0.5))),
+    )
 ]
+# Fixed budget per change against the average mode, at each budget share (as the target of the average
+# in the average mode). overhead_s 0 in all but the last row, as in campaign_score.
+AVERAGE = tuple(
+    (label, Setting(average=average, cap=cap, campaign=(("overhead_s", overhead),) + extra))
+    for label, average, cap, overhead, extra in (
+        ("fixed budget per change", False, None, 0.0, ()),
+        ("fixed budget + stretch 1.0 from risk 0.3", False, None, 0.0, (("stretch", 1.0), ("stretch_risk", 0.3))),
+        ("average mode", True, 0.0, 0.0, ()),
+        ("average mode, at most 3 x the target per change", True, 3.0, 0.0, ()),
+        ("average mode, overhead 0.5 s", True, 0.0, 0.5, ()),
+    ))
 # The Google pre-processing off and on, as the template sets the rest (simulated failures,
 # min_failures 10, theta_lo 0.001) and with no threshold, where only the model's order counts.
 _TRANSFORMS = (("raw", "none"), ("per-commit log z-score", "commit_log_zscore"))
@@ -185,6 +204,7 @@ class _Shared:
     def __init__(self):
         self.train_tables, self.test_tables = {}, {}
         self.recorded: dict[tuple, tuple] = {}      # (share, seed) -> (runs recorded, dice)
+        self.windows: dict[tuple, list] = {}        # (setting, share) -> earlier changes, for the average mode
 
 
 class _Data:
@@ -285,6 +305,9 @@ class _Evaluation:
             add("budget", f"{share:g} %: fixed score only", self.tool(fixed, share))
             for label, name, seeds in BASELINES[:2]:
                 add("budget", f"{share:g} %: {label}", self.baseline(name, seeds, share), seeds)
+        for share in budgets:
+            for label, setting in AVERAGE:
+                add("average", f"{share:g} %: {label}", self.tool(setting, share))
         for table, settings in COMPARISONS.items():
             for label, setting in settings:
                 add(table, label, self.tool(setting, self.budget))
@@ -363,8 +386,11 @@ class _Evaluation:
         gate = exp.gate(setting.little, self._min_runs(setting), min_failures)
         settings = CampaignSettings(
             tools.settings.theta_lo if setting.theta_lo is None else setting.theta_lo,
-            tools.settings.theta_hi if setting.theta_hi is None else setting.theta_hi)
-        builder = ThresholdBudget(**dict(setting.campaign)) if setting.campaign else tools.campaign
+            tools.settings.theta_hi if setting.theta_hi is None else setting.theta_hi,
+            share / 100 if setting.average else tools.settings.target_share, tools.settings.window,
+            tools.settings.cap_share if setting.cap is None else setting.cap)
+        window = self.shared.windows.setdefault((setting, share), [])     # earlier changes, over the blocks
+        builder = tools.campaign.with_settings(**dict(setting.campaign)) if setting.campaign else tools.campaign
         budget = self.fold.full_time * share / 100
         if explore is None:
             recorded, dice = self.data.runs, None
@@ -382,8 +408,12 @@ class _Evaluation:
                 campaign = Campaign([], budget)
             elif setting.reach == "within":
                 campaign = self._reach_first(sample, risks, durations, budget, settings)
+            elif setting.average:
+                campaign = average_campaign(builder, window, risks, durations, settings)
             else:
                 campaign = builder.build(risks, durations, budget, settings)
+            if setting.average:
+                window.append(({test: 0.0 for test in risks} if sample.no_change else risks, durations))
             # every test in the order the tool would run them, for APFDc
             order = builder.build(risks, durations, float("inf"), CampaignSettings(0.0, 1.0))
             if setting.reach == "union":

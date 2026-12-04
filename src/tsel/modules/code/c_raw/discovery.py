@@ -1,14 +1,5 @@
-"""Test cases of one file: the functions that a run macro starts, e.g. RUN_TEST(name). The macro
-is the signal; names are not."""
-from .lexer import Token
-
-
-def run_names(tokens: list[Token], macros) -> list[str]:
-    """The names given to the run macros as their first argument."""
-    code = [t for t in tokens if t.kind != "cond"]
-    return [code[i + 2].text for i in range(len(code) - 3)
-            if code[i].text in macros and code[i + 1].text == "(" and code[i + 2].kind == "ident"
-            and code[i + 3].text in (")", ",")]
+"""What a test case of one file uses. Which functions are test cases is up to the adapters in
+frameworks/."""
 
 
 def reached(name: str, by_name: dict[str, list[str]], names_in: dict[str, list[str]]) -> list[str]:

@@ -112,6 +112,13 @@ class FoundTest(Data):
 
 
 @dataclass
+class FileList(Data):
+    """The project files of one commit, paths relative to the repository."""
+    sources: list[str] = field(default_factory=list)
+    tests: list[str] = field(default_factory=list)
+
+
+@dataclass
 class FileFacts(Data):
     path: str
     entities: list[Entity] = field(default_factory=list)
@@ -132,10 +139,17 @@ class CodeIndex(Data):
 
 # Tests and tags
 
+# What a tag can name: an aspect that every project has; a feature of the project; one of its
+# interfaces, structs or other named objects; hardware or platform.
+TAG_CATEGORIES = ("general", "area", "object", "platform")
+
+
 @dataclass
 class Tag(Data):
     name: str
     description: str = ""
+    group: str = ""         # the area it belongs to, e.g. a module; optional
+    category: str = ""      # of TAG_CATEGORIES; optional
 
 
 @dataclass
@@ -155,6 +169,18 @@ class ChangeTags(Data):
     tags: list[str] = field(default_factory=list)          # every tag the change touches
     no_functional_change: bool = False
     slight: list[str] = field(default_factory=list)        # of tags: only slightly touched (half)
+
+
+@dataclass
+class ChangeLabels(Data):
+    """What kind of change it is, from closed lists."""
+    kinds: list[str] = field(default_factory=list)         # of CHANGE_KINDS
+    behaviour: str = "unsure"                              # does the behaviour change: yes | no | unsure
+
+
+CHANGE_KINDS = ("logic_fix", "new_behaviour", "refactor_no_behaviour", "constant_or_config",
+                "error_or_validation", "timing_or_interrupt", "interface_change", "memory_or_resource",
+                "build_or_preprocessor", "test_only", "comment_or_format_only", "other", "unsure")
 
 
 @dataclass
@@ -233,6 +259,9 @@ class ChangeContext(Data):
     runs: list[TestRun] = field(default_factory=list)     # older runs only
     commits: list[str] = field(default_factory=list)      # main commits in order, oldest first
     old_index: CodeIndex | None = None      # graph before the change, where removed entities are linked
+    tag_groups: dict[str, str] = field(default_factory=dict)     # tag -> its group, where it has one
+    change_labels: ChangeLabels | None = None                    # None = not asked
+    tag_categories: dict[str, str] = field(default_factory=dict)  # tag -> its category, where it has one
 
 
 @dataclass
@@ -263,6 +292,9 @@ class ModelMeta(Data):
 class CampaignSettings(Data):
     theta_lo: float
     theta_hi: float
+    target_share: float = 0.05      # average mode: average share of the suite time over the changes
+    window: int = 100               # average mode: how many earlier changes tune the threshold
+    cap_share: float = 0.0          # average mode: one change takes at most this many times the target; 0 = no cap
 
 
 @dataclass

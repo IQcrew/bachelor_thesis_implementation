@@ -79,7 +79,7 @@ class ExampleHistoryTest(unittest.TestCase):
         self.assertTrue(all("::" in r.test and r.duration_s is not None for r in found))
 
     def test_rtdrive(self):
-        self.check("rtdrive", 120, 8011, 73)
+        self.check("rtdrive", 801, 100930, 1214)
 
     def test_cjson(self):
-        self.check("cjson", 711, 73332, 35)
+        self.check("cjson", 1279, 141112, 1314)

@@ -4,6 +4,7 @@ from importlib import import_module
 # kind -> the interfaces (ports) that a module of this kind implements
 INTERFACES = {
     "vcs": ("VersionControl",),
+    "files": ("FileLister",),
     "parser": ("SourceParser",),
     "indexer": ("CodeIndexer",),
     "locator": ("ChangeLocator",),
@@ -35,6 +36,8 @@ INTERFACES = {
 # kind -> name in workspace.toml -> "module:Class", imported only when used
 MODULES: dict[str, dict[str, str]] = {kind: {} for kind in INTERFACES}
 MODULES["vcs"]["git_cli"] = "tsel.modules.vcs.git_cli:GitCli"
+MODULES["files"]["globs"] = "tsel.modules.files.globs:Globs"
+MODULES["files"]["json"] = "tsel.modules.files.json_file:JsonFile"
 MODULES["parser"]["c_raw"] = "tsel.modules.code.c_raw:CRawParser"
 MODULES["indexer"]["graph"] = "tsel.modules.code.graph:Graph"
 MODULES["locator"]["by_hash"] = "tsel.modules.code.by_hash:ByHash"
@@ -46,6 +49,9 @@ MODULES["simulated"]["simulated_json"] = "tsel.modules.history.simulated_json:Si
 MODULES["features"]["history"] = "tsel.modules.features.history:History"
 MODULES["features"]["static_graph"] = "tsel.modules.features.static_graph:StaticGraph"
 MODULES["features"]["relevance"] = "tsel.modules.features.relevance:Relevance"
+MODULES["features"]["change_shape"] = "tsel.modules.features.change_shape:ChangeShape"
+MODULES["features"]["test_side"] = "tsel.modules.features.test_side:TestSide"
+MODULES["features"]["change_labels"] = "tsel.modules.features.change_labels:ChangeLabelColumns"
 MODULES["input_builder"]["join"] = "tsel.modules.features.join:Join"
 MODULES["input_transform"]["none"] = "tsel.modules.features.input_transform:NoTransform"
 MODULES["input_transform"]["commit_log_zscore"] = "tsel.modules.features.input_transform:CommitLogZscore"
@@ -72,7 +78,7 @@ MODULES["snapshots"]["json_folder"] = "tsel.modules.snapshot.json_folder:JsonFol
 # Where the name comes from: [store] kind, a key of [modules], a default, or the caller.
 SETTINGS = {"vcs": "vcs", "parser": "analyzer", "tagger": "tagger", "history": "history",
             "features": "features", "risk": "risk", "cold_start": "cold_start", "campaign": "campaign"}
-DEFAULTS = {"indexer": "graph", "locator": "by_hash", "llm": "local_llama", "drafter": "llm_drafter",
+DEFAULTS = {"files": "globs", "indexer": "graph", "locator": "by_hash", "llm": "local_llama", "drafter": "llm_drafter",
             "catalog_updater": "sync", "input_builder": "join", "durations": "run_statistic",
             "history_gate": "min_runs", "risk_merger": "union", "training_set": "from_rounds",
             "change_gate": "entities_and_flag", "evaluator": "metrics", "report": "tables",

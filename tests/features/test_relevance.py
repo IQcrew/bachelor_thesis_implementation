@@ -12,7 +12,7 @@ class RelevanceTest(unittest.TestCase):
     def compute(self, tags, tests=None):
         found = None if tags is None else t.ChangeTags(tags)
         table = Relevance().compute(context(change_tags=found), tests or self.TESTS)
-        self.assertEqual((table.columns, table.tests), (["relevance"], [A, B, C]))
+        self.assertEqual((table.columns[0], table.tests), ("relevance", [A, B, C]))
         return [row[0] for row in table.values]
 
     def assertScores(self, found, expected):
@@ -60,6 +60,36 @@ class RelevanceTest(unittest.TestCase):
 
     def test_tagger_off_means_missing(self):
         self.assertEqual(self.compute(None), [None, None, None])
+
+
+class SplitOverlapTest(unittest.TestCase):
+    TESTS = [case(A, tags=["dma", "adc", "pwm"], slight=["pwm"]), case(B, tags=["gpio"]), case(C, tags=[])]
+
+    def compute(self, change, **kw):
+        table = Relevance().compute(context(change_tags=change, **kw), self.TESTS)
+        return table, [dict(zip(table.columns, values)) for values in table.values]
+
+    def test_counts_and_containment(self):
+        _, (a, b, c) = self.compute(t.ChangeTags(["dma", "adc", "gpio", "flash"], False, ["adc"]))
+        self.assertEqual((a["tag_matches"], a["tag_main_matches"]), (2, 1))
+        self.assertEqual((a["tag_change_count"], a["tag_test_count"]), (4, 3))
+        self.assertEqual((b["tag_matches"], b["tag_main_matches"], b["tag_test_covered"]), (1, 1, 1.0))
+        self.assertAlmostEqual(a["tag_change_covered"], 1.5 / 2.5)    # all rarities equal; flash unknown
+        self.assertAlmostEqual(a["tag_test_covered"], 1.5 / 2.5)      # dma 1 + adc 0.5 of 1 + 1 + 0.5
+        self.assertGreater(a["tag_best_rarity"], 0)
+        self.assertIsNone(c["tag_matches"])
+
+    def test_the_groups_add_up_to_the_relevance(self):
+        groups = {"dma": "dma", "adc": "analog", "pwm": "analog", "gpio": "pins"}
+        table, (a, b, _) = self.compute(t.ChangeTags(["dma", "adc", "gpio"]), tag_groups=groups)
+        names = ["tag_group_analog", "tag_group_dma", "tag_group_pins"]
+        self.assertEqual([n for n in table.columns if n.startswith("tag_group_")], names)
+        for found in (a, b):
+            self.assertAlmostEqual(sum(found[n] for n in names), found["relevance"])
+
+    def test_columns_do_not_depend_on_the_change(self):
+        self.assertEqual(self.compute(None)[0].columns, self.compute(t.ChangeTags([]))[0].columns)
+        self.assertTrue(all(v is None for v in self.compute(None)[1][0].values()))
 
 
 if __name__ == "__main__":

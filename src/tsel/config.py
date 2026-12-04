@@ -20,6 +20,10 @@ class Project:
     test_run_macros: list[str]      # macros that run a test case, e.g. RUN_TEST
     isr_patterns: list[str] = field(default_factory=lambda: ["*_IRQHandler"])
     register_block_forms: list[str] = field(default_factory=lambda: ["cast"])     # cast | address
+    test_frameworks: list[str] = field(default_factory=lambda: ["auto"])        # see c_raw/frameworks
+    plain_test_pattern: str = "*"                   # "plain": names of the test functions
+    plain_test_folders: list[str] = field(default_factory=list)                 # "plain": empty = all
+    file_list: str = "files.json"                   # read when [modules] files = "json"
 
 
 @dataclass
@@ -49,6 +53,7 @@ class Modules:
     report: str | None = None
     snapshots: str | None = None
     input_transform: str | None = None
+    files: str | None = None
 
 
 @dataclass
@@ -90,6 +95,10 @@ class CampaignConfig:
     exponent: float = 1.0               # p or k of the score (1 = as linear for the power scores)
     stretch: float = 0.0                # tests with risk >= stretch_risk may exceed the budget by this share of it
     stretch_risk: float = 1.0
+    target_share: float = 0.05          # average mode (select without --budget): average share of the suite time
+    window: int = 100                   # average mode: earlier changes that tune the threshold
+    cap_share: float = 0.0              # average mode: one change takes at most this many times the target; 0 = no cap
+    overhead_s: float = 0.5             # added to a test's duration in the efficiency score only (start, setup, results)
 
 
 @dataclass
@@ -164,6 +173,10 @@ def _check(config: Config) -> None:
         raise ValueError("[campaign] needs 0 <= theta_lo <= theta_hi <= 1")
     if c.duration_stat not in ("median", "mean"):
         raise ValueError("[campaign] duration_stat must be median or mean")
+    if not 0 < c.target_share <= 1 or c.window < 1 or c.cap_share < 0:
+        raise ValueError("[campaign] needs 0 < target_share <= 1, window >= 1 and cap_share >= 0")
+    if not c.overhead_s >= 0:
+        raise ValueError("[campaign] overhead_s must be 0 or more")
     if c.score not in ("linear", "duration_power", "risk_power", "hazard"):
         raise ValueError("[campaign] score must be linear, duration_power, risk_power or hazard")
     if not 0 <= c.exponent <= 8 or c.stretch < 0 or not 0 <= c.stretch_risk <= 1:

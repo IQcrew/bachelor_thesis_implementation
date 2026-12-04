@@ -2,7 +2,7 @@
 
 Every arrow in the diagrams is a value of a type from [`types.py`](../src/tsel/types.py) (or a plain list, dict or string). The interfaces are in [`ports/`](../src/tsel/ports/), the plan in the [README](../README.md).
 
-**State of the code (2026-12-03).** A **solid** box exists and has tests. A **dashed** box is only planned. The pipelines (`pipelines/`) and the `tsel` commands wire the built modules together; evaluation (`tsel evaluate`, metrics, baselines, reports), `tsel base` and `tsel tags` are not built. With `tagger = "none"` the tagger arrows are left out and `ChangeTags` is `null`. The examples come from running the modules on a changed copy of `tests/fixtures/mini_c` (made-up test runs, a fake language model); examples marked "illustration" are written by hand.
+**State of the code (2026-12-04).** A **solid** box exists and has tests. A **dashed** box is only planned. The pipelines (`pipelines/`) and the `tsel` commands wire the built modules together, evaluation (`tsel evaluate`) included; `tsel base` and `tsel tags` are not built. Input groups `change_labels`, `change_shape`, `test_side` and the extra columns of `relevance` (parts of the overlap) are in progress and not described below. Examples written before 2026-12-04 do not show them. With `tagger = "none"` the tagger arrows are left out and `ChangeTags` is `null`. The examples come from running the modules on a changed copy of `tests/fixtures/mini_c` (made-up test runs, a fake language model); examples marked "illustration" are written by hand.
 
 ## Pipeline A: select tests for a change
 
@@ -152,6 +152,8 @@ Two functions change in `src/uart.c`: the static `helper` (called by `uart_init`
 {"commit": "ff8f84f",
  "files": [{"path": "src/uart.c", "content": "#include \"uart.h\"\n...", "content_hash": "9c1d..."}]}
 ```
+
+`FileLister.list_files(paths)` → **`FileList`**: `sources`, `tests`. The parser is told which files are tests.
 
 `diff(base, head)` → **`Diff`**: `base`, `head`, `files` (list of `FileDiff`: `path`, `status` = added | modified | deleted | renamed, `old_path`, `hunks` (`old_start`, `old_lines`, `new_start`, `new_lines`), `patch`).
 
@@ -436,7 +438,7 @@ A single `true` or `false`. If true, the pipeline returns an empty campaign.
 
 ### 25: `CampaignBuilder.build(risks, durations, budget_s, settings)` → `Campaign`
 
-`settings` is **`CampaignSettings`**: `{"theta_lo": 0.01, "theta_hi": 0.8}`.
+`settings` is **`CampaignSettings`**: `{"theta_lo": 0.01, "theta_hi": 0.8}`. The builder has its own settings from `[campaign]` (`score`, `exponent`, `stretch`, `stretch_risk`, `overhead_s`); `efficiency` below is `risk / duration` as in the older example, while the default now is `risk / (duration + overhead_s)` with `overhead_s = 0.5`, and the budget still counts the real `duration_s`.
 
 **`Campaign`**: `items` in run order (`CampaignItem`: `test`, `risk`, `duration_s`, `efficiency`), `budget_s`. With a budget of 15 s and the numbers above:
 

@@ -13,10 +13,13 @@ def build_tools(config: Config) -> Tools:
         return registry.build(kind, config, name, **inputs)
 
     store = build("store")
+    lister = build("files")
     project = config.project
     parser = CachedParser(build("parser"), store, {
         "isr_patterns": project.isr_patterns, "register_block_forms": project.register_block_forms,
-        "test_run_macros": project.test_run_macros})
+        "test_run_macros": project.test_run_macros, "test_frameworks": project.test_frameworks,
+        "plain_test_pattern": project.plain_test_pattern,
+        "plain_test_folders": project.plain_test_folders})
     tagger = None
     if config.modules.tagger != "none":
         tagger = CachedTagger(build("tagger"), store, {
@@ -32,7 +35,7 @@ def build_tools(config: Config) -> Tools:
         source = build("simulated", path=config.resolve(config.risk.simulated))
         simulated = Simulated(source.changes(), config.risk.simulated_share, config.risk.simulated_weight)
     return Tools(
-        vcs=build("vcs"), parser=parser, indexer=build("indexer"), locator=build("locator"),
+        vcs=build("vcs", lister=lister), files=lister, parser=parser, indexer=build("indexer"), locator=build("locator"),
         tagger=tagger, features=[build("features", name) for name in config.modules.features],
         input_builder=build("input_builder"), input_transform=build("input_transform"),
         transform_by_name=lambda name: build("input_transform", name), durations=build("durations"),
@@ -42,7 +45,8 @@ def build_tools(config: Config) -> Tools:
         campaign=build("campaign"), training_set=build("training_set"), store=store,
         snapshots=build("snapshots"),
         updater=lambda sources: build("catalog_updater", store=store, tagger=tagger, sources=sources),
-        settings=CampaignSettings(config.campaign.theta_lo, config.campaign.theta_hi),
+        settings=CampaignSettings(config.campaign.theta_lo, config.campaign.theta_hi, config.campaign.target_share,
+                                  config.campaign.window, config.campaign.cap_share),
         history_variant=config.history.active, main_branch=project.main_branch,
         base_model=base_model, simulated=simulated)
 

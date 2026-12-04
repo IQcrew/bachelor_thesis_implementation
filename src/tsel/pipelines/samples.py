@@ -8,7 +8,7 @@ from ..modules.risk.fixed_score import as_column
 from ..ports.features import FeatureProvider
 from ..ports.snapshot import SnapshotRun
 from ..types import ChangeContext, FeatureTable, TestCase, TestId, TestRun
-from .common import analyse
+from .common import analyse, classify
 from .experiment import Experiment
 
 HISTORY = "history"             # the input group that is computed again for every setting
@@ -32,6 +32,11 @@ class _Silent(SnapshotRun):
 
     def __exit__(self, kind, error, trace):
         pass
+
+
+def _uses_runs(provider: FeatureProvider) -> bool:
+    """Its values depend on the history of runs, so they are not kept with the sample."""
+    return provider.name == HISTORY or getattr(provider, "uses_runs", False)
 
 
 def older(runs: list[TestRun], date) -> list[TestRun]:
@@ -59,10 +64,13 @@ def collect(exp: Experiment, base: str, head: str, outcomes: list[TestRun], main
         tests.append(test)
     change_tags = tools.tagger.tag_change(analysis.diff, tagset) if tools.tagger else None
     context = ChangeContext(base, info, analysis.diff, analysis.changed, analysis.index, change_tags,
-                            [], main_before, analysis.old_index)
+                            [], main_before, analysis.old_index,
+                            {tag.name: tag.group for tag in tagset.tags if tag.group},
+                            classify(tools, analysis.diff),
+                            {tag.name: tag.category for tag in tagset.tags if tag.category})
     groups, scores = {}, {}
     if tests:
-        groups = {p.name: p.compute(context, tests) for p in tools.features if p.name != HISTORY}
+        groups = {p.name: p.compute(context, tests) for p in tools.features if not _uses_runs(p)}
         ids = [x.id for x in tests]
         scores = tools.cold_start.risk(tools.input_builder.join(
             list(groups.values()) or [FeatureTable([], ids, [[] for _ in ids])]))
@@ -81,8 +89,9 @@ def inputs(exp: Experiment, sample: Sample, history: FeatureProvider, runs: list
         return FeatureTable()
     groups = []
     for provider in exp.tools.features:
-        if provider.name == HISTORY:
-            groups.append(history.compute(dataclasses.replace(sample.context, runs=runs), sample.tests))
+        if _uses_runs(provider):
+            used = history if provider.name == HISTORY else provider
+            groups.append(used.compute(dataclasses.replace(sample.context, runs=runs), sample.tests))
         else:
             groups.append(sample.groups[provider.name])
     table = exp.tools.input_builder.join(groups)

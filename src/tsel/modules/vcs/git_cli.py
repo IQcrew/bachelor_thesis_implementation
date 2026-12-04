@@ -22,8 +22,10 @@ class GitCli:
     name, version = "git_cli", "1"
 
     def __init__(self, repo: Path | str, patterns: list[str] | None = None,
-                 main_branch: str = "main", git: str = "git"):
-        """patterns: the source and test files; None = all. diff() is not filtered."""
+                 main_branch: str = "main", git: str = "git", lister=None):
+        """patterns: the source and test files; None = all. lister: a FileLister that says it
+        instead of the patterns. diff() is not filtered."""
+        self.lister = lister
         self.repo = Path(repo)
         self.main_branch = main_branch
         self.matches = matcher(patterns) if patterns is not None else lambda path: True
@@ -36,9 +38,9 @@ class GitCli:
             raise VcsError(f"{self.repo} is inside a repository, give its top folder")
 
     @classmethod
-    def from_settings(cls, config):
+    def from_settings(cls, config, lister=None):
         project = config.project
-        return cls(config.repo_path, project.sources + project.tests, project.main_branch)
+        return cls(config.repo_path, project.sources + project.tests, project.main_branch, lister=lister)
 
     def _call(self, args, stdin: bytes = b"", allowed=(0,)) -> subprocess.CompletedProcess:
         command = [self.git, "-C", str(self.repo), "-c", "i18n.logOutputEncoding=utf-8", *args]
@@ -111,14 +113,20 @@ class GitCli:
     def files_at(self, commit: str) -> SourceTree:
         """Text files only; binary files, links and submodules are left out."""
         sha = self._resolve(commit)
-        wanted = []
+        entries = []
         for entry in self._run("ls-tree", "-r", "-z", "--full-tree", sha).split(b"\0"):
             if not entry:
                 continue
             info, path = entry.split(b"\t", 1)
             mode, _, oid = info.split()
-            if mode.startswith(b"100") and self.matches(_text(path)):
-                wanted.append((_text(path), oid))
+            if mode.startswith(b"100"):
+                entries.append((_text(path), oid))
+        if self.lister:
+            listed = self.lister.list_files([path for path, _ in entries])
+            names = {*listed.sources, *listed.tests}
+        else:
+            names = {path for path, _ in entries if self.matches(path)}
+        wanted = [(path, oid) for path, oid in entries if path in names]
         blobs = self._run("cat-file", "--batch", stdin=b"".join(oid + b"\n" for _, oid in wanted))
         files, at = [], 0
         for path, _ in wanted:                       # "<oid> blob <size>\n<content>\n"

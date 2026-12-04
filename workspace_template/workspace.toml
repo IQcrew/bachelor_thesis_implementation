@@ -4,6 +4,7 @@ sources = ["CHANGE_ME/**/*.c", "CHANGE_ME/**/*.h"]   # source files, relative to
 tests = ["CHANGE_ME/**/*.c"]             # test files, relative to repo
 main_branch = "main"                     # commits reachable from it count as merged
 test_run_macros = ["RUN_TEST", "T_RUN"]  # macros that run a test case
+test_frameworks = ["auto"]               # how test cases are found; add "plain" for plain functions
 isr_patterns = ["*_IRQHandler"]          # names of interrupt handlers (* and ?)
 register_block_forms = ["cast"]          # macros giving registers: cast ((T *)ADDR) | address (&object)
 
@@ -48,8 +49,12 @@ theta_lo = 0.001                         # tests below this risk score are not c
 theta_hi = 0.8                           # tests at or above this risk score are always chosen
 duration_stat = "median"                 # duration of a test from its recorded runs: median | mean
 default_duration_s = 0                   # for tests without a duration; 0 = median of the known tests
+target_share = 0.05                      # average mode (select without --budget): average share of the suite time over the changes
+window = 100                             # average mode: earlier changes that tune the threshold
+cap_share = 0                            # average mode: one change takes at most this many times the target; 0 = no cap
+overhead_s = 0.5                         # added to a test's duration in the efficiency score only (start, setup, results); 0 = none
 
-[llm]                                    # optional: the local model server (scripts/start_llm.ps1)
+[llm]                                    # optional: the local model server (tsel llm start)
 url = "http://127.0.0.1:8080"            # any OpenAI-compatible server; Ollama: "http://127.0.0.1:11434"
 model = ""                               # model name, needed by Ollama only
 timeout_s = 600                          # longest wait for one answer

@@ -2,36 +2,43 @@
 import hashlib
 
 from ....types import Entity, FileFacts, FoundTest, Mention
-from . import patterns
+from . import frameworks, patterns
 from .bodies import Ref, member_type_refs, scan, type_refs
 from .declarations import Decl, split
 from .directives import MacroDef, preprocess
-from .discovery import reached, run_names
+from .discovery import reached
 from .keys import key, signature
 from .lexer import lex
 
 
 class CRawParser:
     name = "c_raw"
-    version = "3"
+    version = "4"
 
     def __init__(self, isr_patterns=patterns.ISR_PATTERNS,
                  register_block_forms=patterns.REGISTER_BLOCK_FORMS,
-                 test_run_macros=patterns.TEST_RUN_MACROS):
+                 test_run_macros=patterns.TEST_RUN_MACROS, test_frameworks=("auto",),
+                 plain_test_pattern="*", plain_test_folders=()):
         self.isr_patterns = tuple(isr_patterns)
         self.register_block_forms = tuple(register_block_forms)
-        self.test_run_macros = frozenset(test_run_macros)
+        self.adapters = frameworks.create(test_frameworks, test_run_macros,
+                                          plain_test_pattern, plain_test_folders)
 
     @classmethod
     def from_settings(cls, config):
         project = config.project
-        return cls(project.isr_patterns, project.register_block_forms, project.test_run_macros)
+        return cls(project.isr_patterns, project.register_block_forms, project.test_run_macros,
+                   project.test_frameworks, project.plain_test_pattern, project.plain_test_folders)
 
-    def parse_file(self, path: str, content: str) -> FileFacts:
-        """Never raises: a bad file gives the facts that could be read and a warning."""
+    def parse_file(self, path: str, content: str, is_test: bool | None = None) -> FileFacts:
+        """Never raises: a bad file gives the facts that could be read and a warning.
+        is_test: whether the file list calls it a test file; None = not known. No test cases are
+        looked for in a source file; "plain" needs a file known to be a test file."""
         facts = FileFacts(path)
         definitions: dict[str, dict[str, tuple]] = {}    # key -> hash -> (entity, refs)
-        run: dict[str, None] = {}                        # names of the test cases, in order
+        cases: dict[str, frameworks.Case] = {}           # test name -> case, in order
+        plain: dict[str, frameworks.Case] = {}           # used if no framework found one
+        noise = {word for adapter in self.adapters for word in adapter.noise}
         try:
             tokens, facts.warnings = lex(content)
             source = preprocess(tokens)
@@ -39,9 +46,20 @@ class CRawParser:
             for macro in source.macros:
                 _add(definitions, self._macro(path, macro))
             for variant in source.variants:
-                run.update(dict.fromkeys(run_names(variant, self.test_run_macros)))
+                if noise:
+                    variant = [t for t in variant if t.text not in noise]
                 decls, warnings = split(variant)
                 facts.warnings += [w for w in warnings if w not in facts.warnings]
+                for decl in decls:
+                    self._name_test(decl)
+                if is_test is not False:
+                    unit = frameworks.Unit(path, [t for t in variant if t.kind != "cond"], decls)
+                    for adapter in self.adapters:
+                        if adapter.name != "plain":
+                            for case in adapter.cases(unit):
+                                cases.setdefault(case.name, case)
+                        elif is_test:
+                            plain.update({case.name: case for case in adapter.cases(unit)})
                 for decl in decls:
                     try:
                         entity, refs = self._entity(path, decl)
@@ -55,8 +73,20 @@ class CRawParser:
             entity, refs = _merge(list(found.values()))
             facts.entities.append(entity)
             facts.mentions += [Mention(entity.key, *ref) for ref in refs]
-        _add_tests(facts, run)
+        _add_tests(facts, list((cases or plain).values()))
         return facts
+
+    def _name_test(self, decl: Decl) -> None:
+        """A definition such as ZTEST(suite, name) { } is a function called after the test, seen
+        by its file only: other files may hold the same name."""
+        if decl.what != "function":
+            return
+        arguments = ["".join(t.text for t in p) for p in decl.params]
+        for adapter in self.adapters:
+            name = adapter.definition(decl.name, arguments)
+            if name:
+                decl.macro, decl.name, decl.static = decl.name, name, True
+                return
 
     def _macro(self, path: str, macro: MacroDef) -> tuple[Entity, list]:
         params = macro.params
@@ -72,8 +102,22 @@ class CRawParser:
             and patterns.is_register_block(macro.body, self.register_block_forms))
         return entity, refs
 
+    def _test(self, path: str, decl: Decl, digest: str) -> tuple[Entity, list]:
+        arguments = {t.text for p in decl.params for t in p if t.kind == "ident"}
+        refs = type_refs(decl.head, {decl.name}) + [Ref(decl.macro, "type")]
+        for part in decl.params:
+            if len(part) > 1:                       # a declared parameter, not just a name
+                refs += type_refs(part, {part[-1].text})
+        if decl.macro.startswith("ZTEST") and decl.macro.endswith("_F"):
+            refs.append(Ref(f"{decl.name.split('.')[0]}_fixture", "type"))
+        used, indirect = scan(decl.code, arguments)
+        return Entity(key=f"{path}::{decl.name}", name=decl.name, kind="function", file=path,
+                      hash=digest, static=True, indirect_calls=indirect), refs + used
+
     def _entity(self, path: str, decl: Decl) -> tuple[Entity, list]:
         digest = _hash(t.text for t in decl.tokens)
+        if decl.macro:
+            return self._test(path, decl, digest)
         if decl.what == "function":
             text, names, count, variadic = signature(decl.params)
             refs = type_refs(decl.head, {decl.name} | names)
@@ -102,7 +146,7 @@ class CRawParser:
             indirect_calls=indirect), refs + used
 
 
-def _add_tests(facts: FileFacts, names) -> None:
+def _add_tests(facts: FileFacts, cases) -> None:
     """A test uses the definitions of this file that it runs; what they use outside the file is in
     their mentions, which the CodeIndexer links."""
     by_name: dict[str, list[str]] = {}
@@ -112,12 +156,13 @@ def _add_tests(facts: FileFacts, names) -> None:
     for mention in facts.mentions:
         names_in.setdefault(mention.source, []).append(mention.name)
     hashes = {e.key: e.hash for e in facts.entities}
-    for name in names:
-        uses = reached(name, by_name, names_in)
+    for case in cases:
+        name = case.name
+        uses = sorted({key for used in (case.runs, *case.also) for key in reached(used, by_name, names_in)})
         digest = _hash(f"{key}:{hashes[key]}" for key in uses) if uses else ""
         if not uses:
             facts.warnings.append(f"test {name}: not defined in this file")
-        facts.tests.append(FoundTest(f"{facts.path}::{name}", name, facts.path, uses or [name], digest))
+        facts.tests.append(FoundTest(f"{facts.path}::{name}", name, facts.path, uses or [case.runs], digest))
 
 
 def _flags(names, skip: set[str]) -> list[Ref]:

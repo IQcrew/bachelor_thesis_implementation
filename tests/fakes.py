@@ -59,7 +59,7 @@ class FakeVcs(Fake):
 class FakeParser(Fake):
     """One entity per file: the whole file. A file under test/ is also one test using it."""
 
-    def parse_file(self, path, content):
+    def parse_file(self, path, content, is_test=None):
         entity = t.Entity(path, path, "function", path, content_hash(content.encode("utf-8")))
         tests = []
         if path.startswith("test/"):

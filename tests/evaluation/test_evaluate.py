@@ -3,7 +3,7 @@ import json
 import unittest
 
 from tsel import types as t
-from tsel.pipelines.evaluate import new_failures, split_blocks, split_commits
+from tsel.pipelines.evaluate import COMPARISONS, new_failures, split_blocks, split_commits
 from tsel.pipelines.fractions import by_count, by_time
 from tsel.pipelines.simulated import pick_simulated
 
@@ -79,8 +79,12 @@ class EvaluateTest(CommandLineTest):
         data = json.loads((out / "results.json").read_text(encoding="utf-8"))
         self.assertEqual(set(data), {"methods", "budget", "min_failures", "theta_lo", "little_history",
                                      "inputs", "simulated", "exploration", "together",
-                                     "fractions by count", "fractions by time", "preprocessing"})
+                                     "fractions by count", "fractions by time", "preprocessing", "campaign_score",
+                                     "average"})
         self.assertEqual(len(data["preprocessing"]), 8)
+        self.assertEqual([r["method"] for r in data["campaign_score"]],
+                         [label for label, _ in COMPARISONS["campaign_score"]])
+        self.assertEqual(len(data["campaign_score"]), 17)
         rows = {r["method"]: r for r in data["methods"]}
         self.assertEqual((rows["run all"]["changes"], rows["run all"]["failures"],
                           rows["run all"]["caught"], rows["run all"]["new_failures"]), (2, 2, 2, 1))

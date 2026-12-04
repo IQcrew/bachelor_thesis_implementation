@@ -6,12 +6,14 @@ the results recorded later do not count as chosen by the tool.
 from ..ports.snapshot import SnapshotRun
 from ..ports.store import StoreError
 from ..types import Campaign, Round, TestId
-from .common import Inputs, analyse, build_inputs, rows_of
+from .common import Inputs, analyse, average_campaign, build_inputs, rows_of
 from .tools import Tools
 
 
-def select(tools: Tools, base: str, head: str, budget_s: float, recall: bool = False) -> Round:
-    if not budget_s >= 0:
+def select(tools: Tools, base: str, head: str, budget_s: float | None = None, recall: bool = False) -> Round:
+    """budget_s None = average mode (the default of the command line): no budget for this change, the
+    campaign follows from the average share of suite time the settings ask for (see average_campaign)."""
+    if budget_s is not None and not budget_s >= 0:
         raise ValueError(f"the budget must be 0 or more seconds, not {budget_s}")
     info = {"base": base, "head": head, "budget_s": budget_s, "recall": recall}
     with tools.snapshots.start("select", info) as run:
@@ -24,16 +26,32 @@ def select(tools: Tools, base: str, head: str, budget_s: float, recall: bool = F
         durations = run.step("durations", tools.durations.durations(ids, inputs.runs))
         if run.step("no_functional_change",
                     tools.change_gate.no_functional_change(analysis.changed, inputs.change_tags)):
-            campaign = Campaign([], float(budget_s))
+            campaign = Campaign([], float(budget_s or 0.0))
+        elif budget_s is None:
+            campaign = average_campaign(tools.campaign, _earlier(tools, head, durations), risks, durations,
+                                        tools.settings)
         else:
             campaign = tools.campaign.build(risks, durations, budget_s, tools.settings)
         run.step("campaign", campaign)
-        rnd = Round(analysis.head.sha, analysis.head.date, float(budget_s), analysis.changed,
+        rnd = Round(analysis.head.sha, analysis.head.date, None if budget_s is None else float(budget_s), analysis.changed,
                     inputs.change_tags, inputs.table, risks, campaign, model_version,
                     tools.settings.theta_lo, tools.settings.theta_hi, tools.module_versions(),
                     recall=recall)
         tools.store.put_round(run.step("round", rnd))
     return rnd
+
+
+def _earlier(tools: Tools, head: str, durations: dict) -> list[tuple[dict, dict]]:
+    """Risks and durations of the changes decided before: what their rounds predicted, with the
+    durations of now. A round whose change had nothing to run counts with risks 0."""
+    found = []
+    for rnd in tools.store.rounds():
+        if rnd.commit == head or not rnd.risks:
+            continue
+        nothing = not rnd.changed and (rnd.change_tags is None or rnd.change_tags.no_functional_change)
+        found.append(({test: 0.0 if nothing else risk for test, risk in rnd.risks.items() if test in durations},
+                      durations))
+    return found
 
 
 def _risks(tools: Tools, inputs: Inputs, ids: list[TestId],

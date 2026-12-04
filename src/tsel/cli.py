@@ -5,7 +5,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from . import registry
+from . import llm_server, registry
 from .assembly import build_experiment, build_tools
 from .config import load_config
 from .pipelines.add_tests import add_tests
@@ -29,6 +29,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "init":
             _init(args.ws, args.repo)
+        elif args.command == "llm":
+            return _llm(args)
         else:
             _run(args, load_config(args.ws))
     except (ModuleError, ValueError, OSError) as error:
@@ -53,7 +55,8 @@ def _parser() -> argparse.ArgumentParser:
     one = command("select", "choose the tests for a change")
     one.add_argument("--base", required=True)
     one.add_argument("--head", required=True)
-    one.add_argument("--budget", type=float, required=True, help="seconds")
+    one.add_argument("--budget", type=float, default=None,
+                     help="seconds for this change; without it the average mode of [campaign] decides")
     one.add_argument("--recall", action="store_true",
                      help="only predict: the campaign does not decide what runs")
     one.add_argument("--out", type=Path, help="campaign file (default: in <ws>/reports/)")
@@ -67,7 +70,8 @@ def _parser() -> argparse.ArgumentParser:
 
     one = command("replay", "predict and update over old commits")
     one.add_argument("--history", type=Path, required=True)
-    one.add_argument("--budget", type=float, required=True, help="seconds")
+    one.add_argument("--budget", type=float, default=None,
+                     help="seconds per change; without it the average mode of [campaign] decides")
     one.add_argument("--warmup", type=int, default=0, help="first commits that are not predicted")
     one.add_argument("--train-every", type=int, default=1)
 
@@ -80,7 +84,24 @@ def _parser() -> argparse.ArgumentParser:
     one.add_argument("--budget", type=float, default=20, help="percent of the full-suite time")
     one.add_argument("--budgets", default="5,10,20,50", help="percents of the budget sweep")
     one.add_argument("--out", type=Path, help="report folder (default: <ws>/reports/evaluation)")
+
+    text = "start, stop or check the local model server"
+    one = commands.add_parser("llm", help=text, description=text)
+    one.add_argument("action", choices=("start", "stop", "status"))
+    one.add_argument("--port", type=int, help=f"default: {llm_server.PORT}")
+    one.add_argument("--cpu", action="store_true", help="start: do not use the GPU")
+    one.add_argument("--foreground", action="store_true", help="start: run in this window until Ctrl+C")
+    one.add_argument("--dry-run", action="store_true", help="start: only show the command")
     return parser
+
+
+def _llm(args) -> int:
+    if args.action == "start":
+        return llm_server.start(port=args.port or llm_server.PORT, cpu=args.cpu,
+                                foreground=args.foreground, dry_run=args.dry_run)
+    if args.action == "stop":
+        return llm_server.stop(port=args.port or llm_server.PORT)
+    return llm_server.status(port=args.port)
 
 
 def _init(ws: Path, repo: Path) -> None:
@@ -166,7 +187,8 @@ def _print_campaign(rnd: Round, out: Path) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes((json.dumps(data, indent=2) + "\n").encode("utf-8"))
     total = sum(i.duration_s for i in items)
-    print(f"{len(items)} of {len(rnd.risks)} tests, {total:.3f} s (budget {rnd.budget_s:g} s), "
+    limit = "average mode" if rnd.budget_s is None else f"budget {rnd.budget_s:g} s"
+    print(f"{len(items)} of {len(rnd.risks)} tests, {total:.3f} s ({limit}), "
           f"model {rnd.model_version or 'none: fixed score only'}")
     for item in items:
         print(f"  risk {item.risk:.3f}  {item.duration_s:9.3f} s  {ascii(item.test)[1:-1]}")
