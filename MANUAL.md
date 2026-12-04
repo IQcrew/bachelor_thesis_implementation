@@ -18,53 +18,60 @@ Everything is installed inside the tool's folder. Nothing is installed on the sy
 
 ## 2. Installation
 
-Open PowerShell in the tool's folder (the one with `README.md`) and run:
+Open PowerShell or `cmd` in the tool's folder (the one with `README.md`) and run:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup_python.ps1
-powershell -ExecutionPolicy Bypass -File scripts\setup_llm.ps1
+scripts\setup.cmd
 ```
 
-- `setup_python.ps1` downloads Python 3.12 and the packages into `.python\`, `.venv\` and `.tools\`. It is safe to run again.
-- `setup_llm.ps1` downloads the llama.cpp server and the model (Qwen3.5 4B, 2.7 GB) into `llm\`. If it finds `nvidia-smi` it also downloads the CUDA build (about 750 MB).
+No admin rights and no change of the PowerShell execution policy are needed. It installs the Python packages into `.venv\`, and llama.cpp (b12774) and the model (Qwen3.5 4B, 2.7 GB) into `llm\`, and checks the downloads against fixed SHA-256 sums. With `nvidia-smi` present it also gets the CUDA build (about 750 MB). It is safe to run again: what is there is kept.
+
+- It uses Python 3.12 or newer if you have it (then `python scripts\setup.py` does the same). Otherwise it first downloads uv and a Python into `.tools\` and `.python\`.
+- Options: `--dry-run` (only show what would happen and which files are needed), `--cpu`, `--gpu`, `--no-llm`.
+
+**Without downloads.** Python 3.12 or newer must be installed. Put these files in one folder and run `scripts\setup.cmd --offline D:\files`:
+
+- the llama.cpp zips and the model (`scripts\setup.cmd --dry-run` prints their addresses);
+- a subfolder `wheels\` with the Python packages, made on a computer with internet and the same Python version:
+
+```powershell
+python -m pip download -d wheels pyyaml==6.0.3 numpy==2.5.5 scikit-learn==1.9.1 xgboost==3.4.1 "uv_build>=0.13,<0.14"
+```
+
+Without `wheels\`, pip uses its configured package index (for example a company mirror).
 
 Check the installation:
 
 ```powershell
-.venv\Scripts\python.exe -m tsel --help
+.\tsel.cmd --help
 ```
 
-It should list the commands `init`, `add-tests`, `import`, `select`, `update`, `train`, `replay`, `evaluate`.
+It should list the commands `init`, `add-tests`, `import`, `select`, `update`, `train`, `replay`, `evaluate`, `llm`.
 
-**Calling the tool.** There is no `tsel.exe`. Every `tsel ...` in this manual means:
+**Calling the tool.** Every `tsel ...` in this manual means `.\tsel.cmd ...` in the tool's folder (from elsewhere, give the path to `tsel.cmd`). There is no need to activate `.venv\`.
 
-```powershell
-.venv\Scripts\python.exe -m tsel ...
-```
-
-To type less, run `.venv\Scripts\activate` once per PowerShell window and then use `python -m tsel ...`.
-
-After moving the tool's folder, delete `.venv\` and run `setup_python.ps1` again.
+After moving the tool's folder, delete `.venv\` and run setup again. If company rules also block batch files or programs in your own folders, ask your IT department; **[not verified]** on such a computer.
 
 ## 3. The model server
 
 The tool asks a local language model to label code with tags (section 5). The model runs as a small server that you start once and leave running.
 
 ```powershell
-powershell -File scripts\start_llm.ps1          # GPU if there is one, else CPU
-powershell -File scripts\start_llm.ps1 -Cpu     # force the CPU
+.\tsel.cmd llm start      # in the background; GPU if there is one, else CPU
+.\tsel.cmd llm status
+.\tsel.cmd llm stop
 ```
 
-- It listens on `http://127.0.0.1:8080`. Stop it with Ctrl+C. Keep that window open while you use the tool.
-- Start **only one** server. Several runs of the tool can share it. If port 8080 is taken, a second server is not needed; use the one that is running.
-- GPU: used automatically if `nvidia-smi` exists and `setup_llm.ps1` installed the CUDA build. One model call then takes about 1 to 2 s; on the CPU about 60 to 80 s.
-- Another port: `start_llm.ps1 -Port 8090`, and set `url` in the `[llm]` section of `workspace.toml` to match.
+- It listens on `http://127.0.0.1:8080` and writes its log to `llm\server.log`.
+- `llm start` does not start a second server if one is on the port. `llm stop` stops only a server that `llm start` started.
+- Options of `start`: `--cpu`, `--foreground` (stays in the window, stop with Ctrl+C), `--dry-run`, `--port 8090` (then set `url` in the `[llm]` section of `workspace.toml` to match).
+- On the GPU one model call takes about 1 to 2 s; on the CPU about 60 to 80 s.
 
 Commands that do not need the model (`train`, `import`, and `select` with `tagger = "none"`) work without the server. **[not verified]** which commands skip the model when the tags are already cached; assume `add-tests`, `select`, `update` and `replay` need it.
 
 ## 4. Create a workspace
 
-A workspace is one folder per project. It holds the settings and everything the tool stores. Keep it outside the project's git repository.
+A workspace is one folder per project. It holds the settings and everything the tool stores. It can be anywhere; it is given with `--ws`.
 
 ```powershell
 tsel init --ws C:\work\ws_motor --repo C:\work\motor_control
@@ -337,14 +344,14 @@ Back up `data\` (except `cache\`) if the history matters to you.
 
 ## 10. Troubleshooting
 
-**`no answer (...); is the model server running (scripts/start_llm.ps1)?`**
-The model server is not running, or `[llm] url` does not match. Start it (section 3) in another PowerShell window and run the command again. Check with: `Invoke-WebRequest http://127.0.0.1:8080/health -UseBasicParsing` (prints status 200 when ready; **[not verified]** that this endpoint exists in your llama.cpp version). Do not start a second server if one is already on port 8080.
+**`no answer (...); is the model server running (tsel llm start)?`**
+The model server is not running, or `[llm] url` does not match. Start it with `tsel llm start` (section 3) and run the command again. Check with `tsel llm status`.
 
-**`llama-server.exe not found. Run scripts\setup_llm.ps1 first.`**
-The model was never installed. Run `setup_llm.ps1`.
+**`... not found; run scripts/setup.py first`**
+llama.cpp or the model was never installed. Run `scripts\setup.cmd`.
 
 **The model runs on the CPU although there is a GPU.**
-`setup_llm.ps1` found no CUDA build for its CUDA version and printed a warning. Without the CUDA files the server falls back to the CPU. Run `setup_llm.ps1` again later, or work with the CPU (slow).
+Without the CUDA build or without `nvidia-smi` on PATH the server uses the CPU. Run `scripts\setup.cmd --gpu`, then `tsel llm stop` and `tsel llm start`.
 
 **`select` says `model none: fixed score only`**
 No model is trained. Either there are no recorded results yet (import them, or run `update` for some merged commits) or `train` has not been run. Check `data\test_runs.jsonl` is not empty, then `tsel train`. Even with a model, tests with no history, and all tests while there are fewer than `min_failures` recorded failures, are ranked by the fixed score.
@@ -390,8 +397,9 @@ tsel train     --ws <dir>
 tsel select    --ws <dir> --base <commit> --head <commit> [--budget <seconds>] [--recall] [--out <file>]
 tsel update    --ws <dir> --commit <sha> [--results <results.json>] [--no-train]
 tsel replay    --ws <dir> --history <history.json> [--budget <seconds>] [--warmup N] [--train-every N]
+tsel llm       start|stop|status [--port N] [--cpu] [--foreground] [--dry-run]
 tsel evaluate  --ws <dir> --history <history.json> [--simulated <file>] [--test-share 0.2] [--blocks N]
                [--budget <percent>] [--budgets 5,10,20,50] [--out <folder>]
 ```
 
-`--ws` is required by every command and goes after the command name.
+`--ws` is required by every command but `llm`, and goes after the command name.

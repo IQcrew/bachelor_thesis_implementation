@@ -46,4 +46,24 @@ Time per change in seconds: static median 0.0103, mean 0.060; model at 20 % medi
 
 - Overlap helps at the tightest budget (5 %: +28 xgboost, +37 logreg) and loses a few at 20 %.
 - The other new columns change little or give mixed results. Logreg's order gets worse with many columns.
-- The largest gap is not in the new inputs: the model ranks far worse than the plain static reach on this history (inferred from the numbers above; the reason is not investigated).
+- The gap to static reach is not a ranking gap; see the next section.
+
+## Model against static analysis (checked afterwards)
+
+"All reached" ignores the time budget, so the 529 against 426 above compares unequal runs. Compared equally, the model finds the same or more than the graph. Old inputs, no model answers; newly failing tests caught, of 525:
+
+| Order | 5 tests | 15 tests | 30 tests | 5 % time | 20 % time | 50 % time |
+|---|---|---|---|---|---|---|
+| model, xgboost | 239 | 355 | 439 | 337 | 424 | 490 |
+| model, logreg | 247 | 370 | 452 | 332 | 426 | 474 |
+| graph distance only | 214 | 296 | 406 | 360 | 414 | 506 |
+| distance first, then logreg | 242 | 307 | 412 | 367 | 429 | 496 |
+| xgboost + extra graph inputs | 244 | 354 | 449 | 332 | 419 | 491 |
+| logreg + extra graph inputs | 244 | 343 | 439 | 349 | 427 | 485 |
+
+- With as many tests as the graph reaches (per change), every order catches all 525.
+- Every new failure, generated and real, is on a test the graph reaches. The model never ranks an unreached test above a reached one, so "reached first, ranked by the model" equals the model.
+- One slow test (`cjson_utils_should_pass_json_patch_test_tests`) accounts for 49 new failures and is longer than the whole 20 % budget. The 5 slowest tests take 68 % of the suite time.
+- Extra graph inputs (reach rank, its share, number reached, raw distance), no per-change rescaling of the graph columns, and ordering by risk per second gave no clear gain.
+- Real failures: only 6 new ones in 3 held-out commits, too few to conclude anything (model 3 to 5 against graph 0 to 3 at 5 to 30 tests).
+- Generated bugs sit in code that tests call, so this history cannot show the model finding failures the graph does not reach.

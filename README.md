@@ -310,7 +310,7 @@ Rules that keep Linux open:
 - Paths in stored data and patterns in settings are relative to the project, with `/`, and match the case of the files exactly. Machine paths are only in `workspace.toml`, also with `/`.
 - Programs (git, llama-server) are found with `shutil.which` or a configured path, without assuming `.exe`, and started with argument lists.
 - Text files are UTF-8 with LF line ends (`.gitattributes`); times are stored in UTC.
-- Every dependency exists for both systems. `.ps1` scripts are the Windows entry points; `.sh` scripts with the same steps are planned.
+- Every dependency exists for both systems. Setup and the model server are Python (`scripts/setup.py`, `tsel llm`); `.cmd` files are only short Windows wrappers.
 
 ## Folder structure
 
@@ -319,7 +319,8 @@ bachelor_thesis_implementation/
 ├── README.md
 ├── docs/                         data_flow.md: formats between the modules; evaluation/: measured results (summary, preprocessing, campaign_score, pipeline_timing, fractions, misses, analysis)
 ├── pyproject.toml
-├── scripts/                      setup_python.ps1, setup_llm.ps1, start_llm.ps1 (GPU if present, else CPU; planned for Linux: the same as .sh)
+├── tsel.cmd                      Windows: runs the tool without activating .venv
+├── scripts/                      setup.py (installs everything inside the repository), setup.cmd
 ├── tools/                        campaign_study.py: compares campaign scores on a replay
 ├── workspace_template/           copied to start a new workspace
 │   ├── workspace.toml            all settings with default values
@@ -333,6 +334,7 @@ bachelor_thesis_implementation/
 │
 ├── src/tsel/
 │   ├── cli.py                    commands, call the pipelines
+│   ├── llm_server.py             start, stop, status of the local model server
 │   ├── types.py                  plain data classes shared by every module
 │   ├── registry.py               settings name -> implementation
 │   │
@@ -371,11 +373,11 @@ bachelor_thesis_implementation/
 
 ## Workspace
 
-One folder per project (component), passed with `--ws`. It holds the settings and, by default, all stored data, and is not part of the repository.
+One folder per project (component), passed with `--ws`. It holds the settings and, by default, all stored data.
 
 To start:
 
-1. Copy `workspace_template/` next to the project (outside this repository).
+1. Copy `workspace_template/` to the workspace folder.
 2. Edit `workspace.toml` (paths, thresholds, module names), then `data/catalog/tags.yaml`.
 3. Run `tsel add-tests`.
 
@@ -456,7 +458,7 @@ window = 100                             # average mode: earlier changes that tu
 cap_share = 0                            # average mode: one change takes at most this many times the target; 0 = no cap
 overhead_s = 0.5                         # added to a test's duration in the efficiency score only (start, setup, results); 0 = none
 
-[llm]                                    # optional: the local model server (scripts/start_llm.ps1)
+[llm]                                    # optional: the local model server (tsel llm start)
 url = "http://127.0.0.1:8080"            # any OpenAI-compatible server; Ollama: "http://127.0.0.1:11434"
 model = ""                               # model name, needed by Ollama only
 timeout_s = 600                          # longest wait for one answer
@@ -825,6 +827,7 @@ Writing the cJSON files took 0.13 s. `update` and `train` also write the trainin
 
 ```
 tsel init     --ws <dir> --repo <path>                      copy workspace_template and set repo
+tsel llm      start|stop|status                              the local model server
 tsel tags     --ws <dir>                                    optional: draft catalog/tags.yaml
 tsel add-tests --ws <dir> [--commit <sha>]                  C, test catalog update
 tsel import   --ws <dir> --history history.json
@@ -838,9 +841,9 @@ tsel evaluate --ws <dir> --history history.json [--simulated simulated.json] [--
 
 `select` prints the campaign and writes it as JSON, so a CI job can read it. The tool does not run tests: CI runs the campaign and gives the results back to `update`.
 
-Without installing a script the commands are run as `.venv\Scripts\python.exe -m tsel ...`.
+On Windows the commands are run as `.\tsel.cmd ...` (or `.venv\Scripts\python.exe -m tsel ...`).
 
-**Built:** `init`, `add-tests`, `import`, `select`, `update`, `train`, `replay` (without `--evaluate`), `evaluate`. **Not built:** `tags`, `base`.
+**Built:** `init`, `add-tests`, `import`, `select`, `update`, `train`, `replay` (without `--evaluate`), `evaluate`, `llm`. **Not built:** `tags`, `base`.
 
 **Choices of the pipelines** (open to change):
 
@@ -852,19 +855,20 @@ Without installing a script the commands are run as `.venv\Scripts\python.exe -m
 - `replay` predicts in recall mode and needs a workspace without runs.
 - Results file: `examples/results.example.json`.
 
-## Setup (Windows; Linux scripts come later)
+## Setup (Windows; on Linux only the Python part so far)
 
-Everything lives inside the repository; nothing is installed on the system.
+Everything lives inside the repository; nothing is installed on the system, and no admin rights or execution-policy bypass are needed.
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File scripts\setup_python.ps1   # Python 3.12 + XGBoost etc. into .python\ and .venv\
-powershell -ExecutionPolicy Bypass -File scripts\setup_llm.ps1      # llama.cpp + Qwen3.5 4B (Apache 2.0, 2.7 GB) into llm\
-powershell -ExecutionPolicy Bypass -File scripts\start_llm.ps1      # model server on http://127.0.0.1:8080
+scripts\setup.cmd         # Python packages into .venv\, llama.cpp + Qwen3.5 4B (Apache 2.0, 2.7 GB) into llm\
+.\tsel.cmd llm start      # model server on http://127.0.0.1:8080 (also: llm status, llm stop)
 ```
 
-With an NVIDIA GPU, `setup_llm.ps1` also gets the CUDA build of llama.cpp (about 750 MB) and `start_llm.ps1` runs the model on the GPU by default (all layers, which needs about 3.5 GB of free GPU memory). Without one, or with `start_llm.ps1 -Cpu`, it runs on the CPU. Either way the server is on port 8080, which `[llm] url` expects: start only one, and it can be shared by several runs. The server keeps the start of the prompt in its cache, so calls that share a long start (the tag list) read less.
+`setup.cmd` runs `scripts/setup.py` with Python 3.12 or newer, getting uv and a Python first if there is none. Versions and SHA-256 sums of llama.cpp and the model are fixed in `setup.py`. `--offline <folder>` installs without downloads and `--dry-run` lists the files; details in [MANUAL.md](MANUAL.md).
 
-`.python\`, `.venv\`, `.tools\` and `llm\` are not in git. After moving the repository, delete `.venv\` and run `setup_python.ps1` again. The language model is a workspace setting; any other model, or the Claude / Gemini API, is another `LlmClient` implementation.
+With an NVIDIA GPU, setup also gets the CUDA build of llama.cpp (about 750 MB) and `llm start` runs the model on the GPU (all layers, which needs about 3.5 GB of free GPU memory). Without one, or with `llm start --cpu`, it runs on the CPU. Either way the server is on port 8080, which `[llm] url` expects; one server can be shared by several runs. The server keeps the start of the prompt in its cache, so calls that share a long start (the tag list) read less.
+
+`.python\`, `.venv\`, `.tools\` and `llm\` are not in git. After moving the repository, delete `.venv\` and run setup again. The language model is a workspace setting; any other model, or the Claude / Gemini API, is another `LlmClient` implementation.
 
 ## Scope
 

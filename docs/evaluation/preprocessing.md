@@ -1,51 +1,13 @@
-# Google's per-commit pre-processing, on against off
+# Google's per-commit pre-processing, on against off (4 December 2026)
 
-Switch: `[modules] input_transform = "commit_log_zscore"` in `workspace.toml`. The default is `"commit_log_zscore"` (on), also for a workspace without the key; `"none"` is off.
-After changing it, run `tsel train`.
+`[modules] input_transform`; on is the default. With simulated changes, single split, budget 20 %. Setup: [summary.md](summary.md).
 
-Per commit, over the tests the change reaches, each `static_graph` number is shifted so that the
-smallest is 0, then `log10(1 + x)`, then z-scored. The other inputs are not transformed.
-
-All runs include simulated changes in training. Language model tagger off. "Usual thresholds" are
-`sim_share` 0.25, `min_failures` 10, `theta_lo` 0.001. "Ranking only" is `min_failures` 0 and
-`theta_lo` 0. Each cell is: failures caught (newly failing caught), mean tests per change.
-Reproduce with `tsel evaluate`, table `preprocessing`.
-
-## Rolling blocks
-
-rtdrive: `--test-share 0.8 --blocks 8`, 96 changes, 62 failures (23 new).
-cJSON: `--test-share 0.8 --blocks 9`, 226 changes, 20 failures (6 new), 19 of them in one block.
-
-| model, thresholds | rtdrive off | rtdrive on | cJSON off | cJSON on |
-|---|---|---|---|---|
-| xgboost, usual | 59 (22), 5.6 | 59 (22), 6.3 | 7 (5), 8.1 | 7 (5), 8.1 |
-| logreg, usual | 60 (22), 15.4 | 60 (22), 16.0 | 6 (4), 7.6 | 6 (4), 7.8 |
-| xgboost, ranking only | 60 (23), 51.1 | 60 (23), 51.3 | 9 (4), 69.2 | 8 (3), 69.1 |
-| logreg, ranking only | 61 (23), 48.0 | 60 (22), 47.9 | 7 (3), 67.0 | 7 (2), 68.0 |
-
-APFDc, off to on: rtdrive 0.97 in all eight runs. cJSON 0.73 to 0.70, 0.66 to 0.69, 0.81 to 0.76,
-0.72 to 0.75 (rows in the order above).
-
-## Single split
-
-rtdrive: `--test-share 0.2`, 24 changes, 17 failures (7 new).
-cJSON: `--test-share 0.3`, 85 changes, 1 failure. Every variant catches it, so it says nothing.
-
-| model, thresholds | rtdrive off | rtdrive on |
+| method | rtdrive single | cJSON single |
 |---|---|---|
-| xgboost, usual | 15 (7), 5.7 | 16 (7), 5.0 |
-| logreg, usual | 15 (6), 13.2 | 15 (6), 13.5 |
-| xgboost, ranking only | 15 (7), 39.3 | 16 (7), 43.5 |
-| logreg, ranking only | 15 (6), 28.1 | 15 (6), 29.2 |
+| *failures there are* | 344 (220) in 81 commits | 259 (259) in 55 commits |
+| pre-processing off, usual thresholds | 308 (192), 26 t, 16% | 200 (200), 12 t, 7% |
+| pre-processing on, usual thresholds | 307 (193), 27 t, 15% | 208 (208), 11 t, 6% |
+| pre-processing off, ranking only | 309 (193), 117 t, 23% | 200 (200), 101 t, 19% |
+| pre-processing on, ranking only | 307 (193), 118 t, 22% | 208 (208), 109 t, 18% |
 
-## Reading
-
-No measurable gain or loss with either model. Differences are at most one failure and go in both
-directions. The limits: no repeats with other seeds, only two small examples, and only the graph
-numbers are transformed. It was made the default anyway, by choice, to follow the Google study.
-
-## Earlier tables
-
-The other tables in this folder (`summary.md`, `analysis.md`, `fractions.md`, `misses.md` and the
-per-project `.md` and `.json`) were measured on 3 December 2026 with the pre-processing **off**. To
-reproduce them, set `input_transform = "none"` in the workspace.
+Differences are small (rtdrive 1 failure, cJSON 8 of 259) and from one split and one seed, so no clear gain or loss. The earlier comparison on the old histories found the same.
