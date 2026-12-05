@@ -497,7 +497,7 @@ The prototype is small on purpose: it demonstrates the capabilities on example p
 | large codebases | built and tried on small example projects | faster analysis and storage that scales |
 | platform | Windows | Linux support or a Docker image |
 | language model | small local model (Qwen3.5 4B) | a stronger model |
-| integration | run by hand; test results come in as files | CI integration, monitoring |
+| integration | run by hand; test results come in as files | integration with build systems such as Bazel, CI integration, monitoring |
 
 How the pipelines differ between the two:
 
