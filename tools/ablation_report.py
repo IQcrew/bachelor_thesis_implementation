@@ -218,3 +218,87 @@ for split in ("rolling", "single"):
                     n[1] += above_noise(*d) and d[0] < 0
                     n[2] += 1
 print("above noise (full better, full worse, cells):", counts)
+
+
+# The short document: the tables of llm_ablation.md. Its text is in tools/ablation_text.md.
+
+SPLIT_KEYS = [(p, n, s) for s in ("rolling", "single") for p, n in PROJECTS]
+SHORT = (("full", "full", "model"), ("no LLM", "no_llm", "model"), ("no relevance", "no_relevance", "model"),
+         ("fixed, with tags", "full", "fixed"), ("fixed, static only", "no_llm", "fixed"))
+
+
+def failing(project, split, what):
+    return total(cells(project, split, "full", "default", "model", "budget 20"), what)
+
+
+def wide(metrics, what, baselines=False):
+    rows = []
+    for project, name, split in SPLIT_KEYS:
+        where = f"{name} {split} ({failing(project, split, 'failures' if what == 'caught' else 'failing'):.0f})"
+        for label, variant, method in SHORT:
+            rows.append([where, label] + [number(values(project, split, variant, method, m, what)[0]) for m in metrics])
+        if baselines:
+            for other in OTHERS:
+                rows.append([where, other] + [number(total(cells(project, split, "full", "default", other, m), what))
+                                              for m in metrics])
+    return table(["data (total)", "method"] + [HEADS[m] for m in metrics], rows)
+
+
+def seeds_wide(metrics):
+    rows = []
+    for project, name, split in SPLIT_KEYS:
+        for label, variant, method in SHORT[:3]:
+            row = [f"{name} {split}", label]
+            for m in metrics:
+                s = values(project, split, variant, method, m, "caught")[1]
+                row.append(f"{fmean(s):.0f} ({min(s):.0f}-{max(s):.0f})")
+            rows.append(row)
+    return table(["data", "model"] + [HEADS[m] for m in metrics], rows)
+
+
+def differences_wide(metrics):
+    rows = []
+    for project, name, split in SPLIT_KEYS:
+        for label, variant, method in (("model − no LLM", "no_llm", "model"),
+                                       ("model − no relevance", "no_relevance", "model"),
+                                       ("fixed − static only", "no_llm", "fixed")):
+            rows.append([f"{name} {split}", label] + [difference_cell(difference(project, split, variant, method, m,
+                                                                                 "caught")) for m in metrics])
+    return table(["data", "full minus variant"] + [HEADS[m] for m in metrics], rows)
+
+
+def cold(metrics):
+    rows, notes = [], []
+    for split in [s for s in out["cjson"]["info"] if s.startswith("cold")]:
+        for project, name in PROJECTS:
+            i = out[project]["info"][split][0]
+            where = f"{name} {split}"
+            notes.append(f"{where}: trained on the first {i['train']} commits ({i['train_failures']} failures in "
+                         f"{i['train_failing']} commits), measured on the next {i['test']} "
+                         f"({failing(project, split, 'failures'):.0f} failures in "
+                         f"{failing(project, split, 'failing'):.0f} commits).")
+            for label, variant, method in (SHORT[0], SHORT[1], SHORT[3], SHORT[4]):
+                row = [where, label]
+                for m in metrics:
+                    base, s = values(project, split, variant, method, m, "caught")
+                    row.append(f"{base:.0f}" + (f" ({min(s):.0f}-{max(s):.0f})" if s else ""))
+                rows.append(row)
+            rows.append([where, "**full − no LLM**"] + [difference_cell(difference(
+                project, split, "no_llm", "model", m, "caught")) for m in metrics])
+    return ["- " + n for n in notes] + [""] + table(["data", "method"] + [HEADS[m] for m in metrics], rows)
+
+
+parts = {
+    "RANKED": wide(RANKED, "caught"),
+    "BUDGET": wide(BUDGETS, "caught", baselines=True),
+    "COMMITS": wide(("time 1", "time 5", "time 10", "time 20", "count 10", "budget 5", "budget 20"), "commits"),
+    "SEEDS_RANKED": seeds_wide(RANKED),
+    "SEEDS_BUDGET": seeds_wide(BUDGETS),
+    "DIFF_RANKED": differences_wide(RANKED),
+    "DIFF_BUDGET": differences_wide(BUDGETS),
+    "COLD": cold(("time 5", "time 10", "time 20", "count 10", "budget 5", "budget 20")),
+}
+text = Path("tools/ablation_text.md").read_text(encoding="utf-8")
+for key, rows in parts.items():
+    text = text.replace("{" + key + "}", "\n".join(rows).rstrip())
+(DOCS / "llm_ablation.md").write_bytes(text.replace("\r\n", "\n").encode("utf-8"))

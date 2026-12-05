@@ -311,6 +311,22 @@ class RegistryTest(unittest.TestCase):
     def test_built_with_a_given_client(self):
         client = ScriptedClient(change([], True))
         made = registry.create("tagger", "llm_tagger", client)
-        self.assertEqual((made.name, made.version), ("llm_tagger", "4"))
+        self.assertEqual((made.name, made.version), ("llm_tagger", "5"))
         made.tag_change(DIFF, TAGS)
         self.assertEqual(len(client.prompts), 1)
+
+
+class CosmeticChangeTest(unittest.TestCase):
+    def test_only_parentheses_changed_is_not_asked_about(self):
+        diff = t.Diff("x", "y", [t.FileDiff("drv/a.c", "modified",
+                                            patch="@@ -1 +1 @@\n-return 1;\n+return (1);\n")])
+        made, client = tagger()
+        self.assertEqual(made.tag_change(diff, TAGS), t.ChangeTags([], True))
+        self.assertEqual(client.prompts, [])
+
+    def test_cosmetic_file_is_left_out_of_the_question(self):
+        cosmetic = t.FileDiff("drv/a.c", "modified", patch="@@ -1 +1 @@\n-return 1;\n+return (1);\n")
+        made, client = tagger(change(["uart"]))
+        made.tag_change(t.Diff("x", "y", [cosmetic] + DIFF.files), TAGS)
+        self.assertNotIn("drv/a.c", client.prompts[0])
+        self.assertIn("+int baud = 115200;", client.prompts[0])

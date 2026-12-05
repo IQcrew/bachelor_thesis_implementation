@@ -1,7 +1,7 @@
 import unittest
 
 from tsel import types as t
-from tsel.modules.code.patch import changed_lines, without_comment_lines
+from tsel.modules.code.patch import changed_lines, without_comment_lines, without_cosmetic_groups
 from tsel.modules.features.change_shape import ChangeShape
 
 from .helpers import A, B, case, context, row
@@ -82,3 +82,32 @@ class ChangeShapeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CosmeticTest(unittest.TestCase):
+    def test_parentheses_around_a_whole_expression_are_cosmetic(self):
+        for removed, added in [("return RTD_OK;", "return (RTD_OK);"),
+                               ("if (a < b) {", "if ((a < b)) {"),
+                               ("x = q15_sat(y);", "x = (q15_sat(y));"),
+                               ("x   = 1;", "x = 1; /* one */")]:
+            with self.subTest(removed=removed):
+                self.assertEqual(without_cosmetic_groups(patch([removed], [added])), "")
+
+    def test_changes_of_meaning_stay(self):
+        for removed, added in [("x = (a + b) * c;", "x = a + (b * c);"),
+                               ("x = a - 1u;", "x = a - 0u;"),
+                               ("value = NULL;", ";"),
+                               ("f(a);", "f((a), b);"),
+                               ("y = (int)x;", "y = x;"),
+                               ("#define HALF 16385", "#define HALF 16384")]:
+            with self.subTest(removed=removed):
+                self.assertIn("+" + added, without_cosmetic_groups(patch([removed], [added])))
+
+    def test_real_change_next_to_cosmetic_one(self):
+        text = ("@@ -1,5 +1,5 @@\n a;\n-return 1;\n+return (1);\n b;\n-x -= 1;\n+x += 1;\n c;\n")
+        self.assertEqual(without_cosmetic_groups(text),
+                         "@@ -1,5 +1,5 @@\n a;\n b;\n-x -= 1;\n+x += 1;\n c;\n")
+
+    def test_hunk_without_change_is_dropped(self):
+        text = "diff --git a/a.c b/a.c\n--- a/a.c\n+++ b/a.c\n@@ -1 +1 @@\n-return 1;\n+return (1);\n"
+        self.assertEqual(without_cosmetic_groups(text), "diff --git a/a.c b/a.c\n--- a/a.c\n+++ b/a.c")

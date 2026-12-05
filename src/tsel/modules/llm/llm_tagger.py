@@ -13,8 +13,9 @@ change that is said to be functional.
 A tag set whose tags all have a group is asked in two steps: the areas first, then the tags of
 those areas together with the general and platform tags.
 
-Changed lines that are only comment or blank are not shown; a change of C files with nothing else
-is not asked about at all. classify_change asks for the kind of a change, from a closed list. The number of tags is not limited. Suggestions for new tags
+Changed lines that are only comment or blank are not shown, nor are groups of changed lines that
+differ only in whitespace, comments or redundant parentheses around a whole expression; a change of
+C files with nothing else is not asked about at all. classify_change asks for the kind of a change, from a closed list. The number of tags is not limited. Suggestions for new tags
 (tests only) are returned apart.
 """
 import dataclasses
@@ -24,7 +25,7 @@ import re
 from ...ports.llm import LlmClient, LlmError
 from ...types import (CHANGE_KINDS, ChangeLabels, ChangeTags, Diff, FileDiff, Tag, TagSet, TestCase,
                       TestTags)
-from ..code.patch import changed_lines, without_comment_lines
+from ..code.patch import changed_lines, without_comment_lines, without_cosmetic_groups
 
 RETRIES = 2
 MAX_CHARS = 16000       # of code in one prompt; fits the 8192 tokens of llm_server.py
@@ -126,7 +127,7 @@ Answer with one JSON object and nothing else:
 
 
 class LlmTagger:
-    name, version = "llm_tagger", "4"
+    name, version = "llm_tagger", "5"
     kinds = CHANGE_KINDS            # the order they are listed in the question
 
     def __init__(self, client: LlmClient, max_chars: int = MAX_CHARS):
@@ -277,11 +278,12 @@ def _code_only(files: list[FileDiff]) -> list[FileDiff] | None:
             shown.append(file)
             only_comments = False
             continue
-        removed, added = changed_lines(file.patch)
-        # Only a modified file whose hunks are known can be called a comment edit.
+        patch = without_cosmetic_groups(without_comment_lines(file.patch))
+        removed, added = changed_lines(patch)
+        # Only a modified file whose hunks are known can be called a comment or format edit.
         if removed or added or file.status != "modified" or "@@" not in file.patch:
             only_comments = False
-        shown.append(dataclasses.replace(file, patch=without_comment_lines(file.patch)))
+            shown.append(dataclasses.replace(file, patch=patch))
     return None if only_comments or not files else shown
 
 

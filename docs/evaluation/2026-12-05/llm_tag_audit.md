@@ -133,3 +133,33 @@ The two-step area pick: I cannot tell from the stored answers whether it loses t
 - With right change tags the overlap column itself becomes strong (rank share 0.56 to 0.80 on rtdrive, 0.71 to 0.81 on cJSON). That is the best case; how much the model gains is open, because history and graph columns already catch the same failures.
 - My estimate: a clear gain on the column, a modest gain on the final result (the model keeps leaning on history and graph), most visible where those do not separate the tests, as on rtdrive. This needs a measurement, not a promise.
 - Cheapest way to measure: add the cosmetic-hunk filter and the per-function question, re-tag the 2207 changes and the 293 tests with a Claude Sonnet key (about 2500 calls), swap the answer files into `tools/ablation_llm.py` and compare the full evaluation. Then run this audit's sample again on the new answers to get the new precision and recall.
+
+## Follow-up: cosmetic-hunk filter implemented (5 December, afternoon)
+
+- Code: `without_cosmetic_groups` in `src/tsel/modules/code/patch.py`, used by `_code_only` in `llm_tagger.py` (so for `tag_change` and `classify_change`). A group of removed and added lines is dropped when both lex to the same tokens (whitespace, comments and parentheses around a whole expression do not count; `#define` bodies do count). Hunks and C files with no changed line left are not shown. If no C file keeps a change and there is no other file, the LLM is not asked and the answer is "no functional change".
+- Tagger version 4 -> 5, so cached answers are asked again at the next tagging run. The LLM was not run; the evaluation numbers are unchanged until re-tagged on the GPU.
+- Tests: 6 new cases (paren-only, `#define` change, real edit next to cosmetic one, empty hunk, whole change skipped, cosmetic file left out of the prompt). `test_change_shape` and `test_llm_tagger` pass. The full suite has 58 errors in this VM (Python 3.10: `fromisoformat` with `Z`); the count is the same with and without the change, none is in these modules.
+- Check on all 801 rtdrive PRs (first-parent diffs, no LLM): 176 of 185 `tidy` PRs are now answered without an LLM call; the other 8 `tidy` PRs contain real edits (the generator labelled them `tidy` but changed `>=` to `>` or `|` to `&` in them) and are still asked. All 576 `bug` and `fix` PRs are still asked, none lost its real edit (the first version ignored `#define` values and wrongly skipped 2 of them; fixed and covered by a test). So 22 % of rtdrive PRs need no call.
+- On my 30 sampled rtdrive changes all 11 cosmetic-only diffs become empty and none of the real ones.
+- Not changed: README, thesis, other tagger prompts, the `change_shape` columns (they still use the unfiltered changed lines).
+
+## Follow-up: the sampled changes re-tagged with version 5
+
+The 60 sampled changes were tagged again on the GPU with the filter (`llm_tag_audit_data/retag.py`, answers in `retag_cjson.json` and `retag_rtdrive.json`) and scored against the same judgements. The notes above on the LLM not being run describe the state before this run. Tests were not re-tagged, and the full evaluation was not run again.
+
+| Change tags, 30 per project (v4 -> v5) | cJSON | rtdrive |
+|---|---|---|
+| Precision | 0.71 -> 0.72 | 0.26 -> 0.70 |
+| Recall | 0.41 -> 0.44 | 0.42 -> 0.50 |
+| Exact tag set | 15 -> 15 of 30 | 5 -> 17 of 30 |
+| At least one main tag found | 11 -> 11 of 15 | 10 -> 14 of 18 |
+| All main tags found | 7 -> 7 of 15 | 6 -> 9 of 18 |
+| "No functional change" recognised | 11 -> 11 of 16 | 3 -> 12 of 12 |
+| Mean rank share of the failing test (judged tags) | 0.71 -> 0.72 (0.81) | 0.56 -> 0.66 (0.80) |
+| Pairs with no overlap (judged tags) | 56 % -> 53 % (33 %) | 76 % -> 64 % (36 %) |
+
+- Both projects together: precision 0.38 -> 0.71, recall 0.42 -> 0.47, exact tag set 20 -> 32 of 60.
+- cJSON: one answer changed. `ed4a9867` (the double free) is no longer called "no functional change".
+- rtdrive: 24 answers changed. By F1 per item, 20 got better and 3 worse. On the 18 changes with a real edit alone, precision went 0.34 -> 0.70 and recall 0.42 -> 0.50.
+- The gain comes mainly from removing the parenthesis-only noise of the generated rtdrive history. Recall rose little: about half of the correct tags are still missed.
+- Limits: the filter was designed after looking at this same sample, so these numbers may be optimistic for other changes. 30 items per project, one judge, about ±0.1.
