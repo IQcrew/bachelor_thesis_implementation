@@ -38,6 +38,7 @@ days = [7, 28]                           # activity: number of runs in the last 
 
 [risk]
 base_model = ""                          # shared base model to continue from; empty = from scratch
+default_model = "builtin"                # scores all tests until there is an own model and min_failures failures: builtin | a .bin file | "" = off
 min_runs = 1                             # a test with fewer history runs has no history and skips the model
 min_failures = 10                        # failures needed before the model replaces the fixed score
 simulated = ""                           # file of simulated failing changes to train with; empty = none

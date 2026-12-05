@@ -6,7 +6,8 @@ the results recorded later do not count as chosen by the tool.
 from ..ports.snapshot import SnapshotRun
 from ..ports.store import StoreError
 from ..types import Round, TestId
-from .common import Inputs, analyse, average_campaign, build_inputs, gate_campaign, gated_risks, rows_of
+from .common import (Inputs, analyse, average_campaign, build_inputs, default_risks, gate_campaign, gated_risks,
+                     rows_of)
 from .tools import Tools
 
 
@@ -61,9 +62,15 @@ def _earlier(tools: Tools, head: str, durations: dict) -> list[tuple[dict, dict]
 
 def _risks(tools: Tools, inputs: Inputs, ids: list[TestId],
            run: SnapshotRun) -> tuple[dict[TestId, float], str | None]:
-    """The model's risk for tests with history, the fixed score for the others, and for all tests
-    while there is no model. With them the version of the model, if it scored any."""
+    """The own model's risk for tests with history, the fixed score for the others. Until there is an own
+    model and the history has min_failures failures: the default model for all tests, or the fixed
+    score if it is off. With them the version of the model, if it scored any ("default" for the default
+    model)."""
     version = tools.store.state().current_model
+    if tools.default_model and ids and (version is None or not tools.history_gate.enough_failures(inputs.runs)):
+        run.step("history_gate", {"with_history": [], "without": ids})
+        predicted = run.step("predicted", default_risks(tools, inputs.table, run))
+        return predicted, "default"
     with_history, without = tools.history_gate.split(ids, inputs.runs)
     if version is None:
         with_history, without = [], ids

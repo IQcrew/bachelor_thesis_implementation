@@ -145,6 +145,12 @@ class FakeDurations(Fake):
 
 
 class FakeHistoryGate(Fake):
+    def __init__(self, min_failures=0):
+        self.min_failures = min_failures
+
+    def enough_failures(self, runs):
+        return sum(r.outcome == "failed" for r in runs) >= self.min_failures
+
     def split(self, tests, runs):
         known = {r.test for r in runs if not r.selected_by_tool}
         return [x for x in tests if x in known], [x for x in tests if x not in known]

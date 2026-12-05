@@ -6,6 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from tsel import registry
+from tsel.assembly import load_default_model
 from tsel.config import ConfigError, load_config
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,6 +33,15 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(cfg.active_history().windows, [20, 100])
         self.assertEqual(cfg.campaign.theta_hi, 0.8)
         self.assertEqual(cfg.risk.min_runs, 1)
+
+    def test_the_default_model(self):
+        line = 'default_model = "builtin"'
+        self.assertIn(line, TEMPLATE)
+        found = load_default_model(self.load())
+        self.assertEqual((found.meta.module, len(found.meta.features)), ("xgboost", 27))
+        self.assertIsNone(load_default_model(self.load(TEMPLATE.replace(line, 'default_model = ""'))))
+        with self.assertRaisesRegex(ConfigError, "default_model .*gone.bin cannot be read"):
+            load_default_model(self.load(TEMPLATE.replace(line, 'default_model = "gone.bin"')))
 
     def test_relative_paths_are_relative_to_the_workspace(self):
         cfg = self.load(TEMPLATE.replace('repo = "CHANGE_ME"', 'repo = "../project"'))

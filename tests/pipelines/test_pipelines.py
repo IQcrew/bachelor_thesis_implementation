@@ -8,7 +8,7 @@ from tsel.pipelines.add_tests import add_tests
 from tsel.pipelines.import_history import import_history
 from tsel.pipelines.replay import replay
 from tsel.pipelines.select import select
-from tsel.pipelines.tools import Tools
+from tsel.pipelines.tools import DefaultModel, Tools
 from tsel.pipelines.train import train
 from tsel.pipelines.update_after_merge import update
 
@@ -73,6 +73,50 @@ def make_tools(vcs=None):
 def results(*runs, full_run=False):
     return t.CommitRecord("", day(0), full_run, [t.TestRun(test, "", day(0), outcome, 2.0)
                                                  for test, outcome in runs])
+
+
+class Recording(fakes.FakeRisk):
+    def __init__(self):
+        self.rows = []
+
+    def predict(self, model, rows):
+        self.rows.append(rows)
+        return super().predict(model, rows)
+
+
+class DefaultModelTest(unittest.TestCase):
+    def setUp(self):
+        self.tools, self.risk = make_tools(), Recording()
+        self.tools.risk_by_name = lambda name: self.risk
+        meta = t.ModelMeta("fake", "1", features=["failure_rate_last_20", "changed", "absent", "fixed_score"])
+        self.tools.default_model = DefaultModel(b"0.7", meta)
+
+    def test_scores_all_tests_while_there_is_no_own_model(self):
+        rnd = select(self.tools, "c1", "c2", budget_s=10)
+        self.assertEqual((rnd.risks, rnd.model_version), ({A: 0.7, B: 0.7}, "default"))
+        rows, = self.risk.rows
+        self.assertEqual(rows.columns, self.tools.default_model.meta.features)
+        self.assertEqual(rows.values, [[None, 1.0, None, 0.5]] * 2)
+
+    def test_off_gives_the_fixed_score(self):
+        self.tools.default_model = None
+        rnd = select(self.tools, "c1", "c2", budget_s=10)
+        self.assertEqual((rnd.risks, rnd.model_version), ({A: 0.5, B: 0.5}, None))
+
+    def test_stays_until_the_history_has_min_failures(self):
+        self.tools.history_gate = fakes.FakeHistoryGate(min_failures=2)
+        update(self.tools, "c1", results((A, "failed")))
+        self.assertIsNotNone(self.tools.store.state().current_model)
+        self.assertEqual(select(self.tools, "c1", "c2", budget_s=10).model_version, "default")
+        update(self.tools, "c2", results((A, "failed")))
+        rnd = select(self.tools, "c2", "c3", budget_s=10)
+        self.assertEqual(rnd.model_version, self.tools.store.state().current_model)
+
+    def test_an_own_model_replaces_it(self):
+        update(self.tools, "c1", results((A, "failed")))
+        rnd = select(self.tools, "c1", "c2", budget_s=10)
+        self.assertEqual(rnd.model_version, self.tools.store.state().current_model)
+        self.assertEqual(rnd.risks, {A: 1.0, B: 0.5})
 
 
 class SelectTest(unittest.TestCase):

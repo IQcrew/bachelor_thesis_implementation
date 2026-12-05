@@ -48,3 +48,13 @@ Target = average share of suite time over the changes, not a budget per change. 
 | | 20 % | 737 (14.6 %) | 742 (15.2 %) | 753 (23.1 %) | 741 (15.4 %) | 752 (23.1 %) |
 
 The fixed budget leaves much of its allowance unused, so it ends far below the target; the average mode meets it on cJSON and overshoots by 15 to 23 % on rtdrive. The median change uses much less than the target and a few use most of the suite (maximum 72 to 100 %; 6 to 16 % of the changes above 3 x the target). The target holds over hundreds of changes, not over a stretch of 50. Overhead 0.5 s is much worse in the average mode on these examples (tests of milliseconds). Real cJSON commits alone (20 failures) cannot separate the modes.
+
+## Score search for average targets of 1 to 5 % (5 December 2026)
+
+Offline replay (`campaign_study/average_mode/scores.md`, `scores_full.md`), new cJSON (657 failures) and new rtdrive (807), average mode, window 100, overhead 0 unless said.
+
+- Plain linear (risk / duration) is best or within a few failures of best at every target from 1 to 5 %. Linear with an overhead of about one median test duration has the highest mean, but its lead is too small to count; hazard is practically tied. duration^0.5 and risk^2 are clearly behind, duration^0.75 slightly.
+- Failures caught by linear, overhead 1 x median, at an achieved share of 2 / 3 / 5 %: cJSON 73.6 / 76.8 / 80.2 %, rtdrive 68.9 / 75.0 / 85.3 %. rtdrive cannot reach 1 % (its smallest result at a 1 % target is 1.7 %).
+- At a configured target of 5 %: cJSON 525 of 657 caught at an average share of 4.8 % (90th percentile 19.9 %, maximum 72 %), rtdrive 699 of 807 at 6.3 %.
+- A fixed overhead of 0.5 s is far worse on these examples (cJSON 210 of 657, rtdrive 243 of 807 at 5 %), because their median test takes 0.3 to 3 microseconds. It says nothing about projects whose tests take seconds. An overhead given relative to test durations behaves well; the right value for a real project needs its real startup cost.
+- `gate_risk` 0.5, 0.8 or off gives the same counts here. A cap of 3 x the target gives about the same catch for less time on rtdrive and fewer failures at equal share on cJSON.

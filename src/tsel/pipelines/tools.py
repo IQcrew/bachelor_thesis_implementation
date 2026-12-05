@@ -12,7 +12,7 @@ from ..ports.llm import Tagger
 from ..ports.risk import ColdStartScorer, HistoryGate, RiskMerger, RiskModel, TrainingSetBuilder
 from ..ports.snapshot import RunSnapshots
 from ..ports.vcs import VersionControl
-from ..types import CampaignSettings, SimulatedChange
+from ..types import CampaignSettings, ModelMeta, SimulatedChange
 
 
 @dataclass
@@ -21,6 +21,13 @@ class Simulated:
     changes: list[SimulatedChange]
     share: float                                # of real + simulated commits
     weight: float                               # of a simulated row; a real one weighs 1
+
+
+@dataclass
+class DefaultModel:
+    """Scores the tests until the workspace's own model takes over."""
+    blob: bytes
+    meta: ModelMeta
 
 
 @dataclass
@@ -52,6 +59,7 @@ class Tools:
     base_model: bytes | None = None
     simulated: Simulated | None = None
     files: FileLister | None = None             # None = which files are tests is not known
+    default_model: DefaultModel | None = None   # None = off: the fixed score while there is no model
 
     def module_versions(self) -> dict[str, str]:
         """Interface -> "name@version", as a round records them."""

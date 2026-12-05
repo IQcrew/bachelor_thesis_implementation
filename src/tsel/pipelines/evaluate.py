@@ -23,7 +23,8 @@ from statistics import median
 from ..ports.history import HistorySource
 from ..types import (Campaign, CampaignItem, CampaignSettings, ChangeResult, CommitRecord, FeatureTable,
                      MethodResult, Round, SimulatedChange, TrainingSet)
-from .common import average_campaign, gate_campaign, gated_risks, parent_of, training_rounds
+from .common import (average_campaign, default_risks, gate_campaign, gated_risks, parent_of,
+                     training_rounds)
 from .experiment import Experiment
 from .fractions import FRACTIONS, by_count, by_time
 from .samples import Sample, collect, inputs, older
@@ -441,6 +442,8 @@ class _Evaluation:
         else:
             table = inputs(exp, sample, self._history(setting), past)
         durations = tools.durations.durations(ids, past)
+        if tools.default_model and not setting.fixed_only and (trained is None or not gate.enough_failures(past)):
+            return default_risks(tools, table), durations                       # as select does
         with_history, without = gate.split(ids, past)
         if trained is None:
             with_history, without = [], ids

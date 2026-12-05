@@ -20,10 +20,13 @@ class MinRuns:
     def from_settings(cls, config, little: str = "bypass"):
         return cls(config.risk.min_runs, config.risk.min_failures, little == "bypass")
 
+    def enough_failures(self, runs: list[TestRun]) -> bool:
+        return sum(r.outcome == "failed" for r in usable(runs)) >= self.min_failures
+
     def split(self, tests: list[TestId], runs: list[TestRun]) -> tuple[list[TestId], list[TestId]]:
         """(with history, without), each in the given order. runs: only older ones."""
         history = usable(runs)
-        if sum(r.outcome == "failed" for r in history) < self.min_failures:
+        if not self.enough_failures(runs):
             return [], list(tests)
         needed = self.min_runs if self.bypass else 0
         counts = Counter(r.test for r in history)

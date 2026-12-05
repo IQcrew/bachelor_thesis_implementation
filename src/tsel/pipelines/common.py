@@ -9,6 +9,9 @@ from ..types import (Campaign, ChangeContext, ChangeLabels, ChangeTags, CodeInde
                      FileFacts, FoundTest, Round, TestCase, TestId, TestRun)
 from .tools import Tools
 
+# The inputs the default model gets as missing: it stands in where the history is not known.
+HISTORY_INPUTS = ("failure_rate_last_", "runs_last_", "commits_since_failure")
+
 
 @dataclass
 class Analysis:
@@ -130,6 +133,20 @@ def gate_campaign(builder, risks: dict, durations: dict, settings) -> Campaign:
     """A change flagged "no functional change": nothing runs except the tests whose risk is at least
     settings.gate_risk, in case the flag is wrong (a second line of defence, whatever the budget)."""
     return builder.build(risks, durations, 0.0, type(settings)(settings.gate_risk, settings.gate_risk))
+
+
+def default_risks(tools: Tools, table: FeatureTable, run: SnapshotRun | None = None) -> dict[TestId, float]:
+    """The default model's risk of every test of the table. It gets the columns it learned from;
+    the history columns, and those the workspace does not compute, are missing."""
+    step = run.step if run else lambda name, value: value
+    model = tools.default_model
+    if model.meta.input_transform != "none":
+        table = step("model_inputs", tools.transform_by_name(model.meta.input_transform).transform(table))
+    at = [None if name.startswith(HISTORY_INPUTS) or name not in table.columns else table.columns.index(name)
+          for name in model.meta.features]
+    rows = step("model_rows", FeatureTable(list(model.meta.features), list(table.tests),
+                                           [[None if i is None else row[i] for i in at] for row in table.values]))
+    return tools.risk_by_name(model.meta.module).predict(model.blob, rows)
 
 
 def gated_risks(risks: dict, settings) -> dict:

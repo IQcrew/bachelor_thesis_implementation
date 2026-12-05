@@ -11,7 +11,7 @@ This README is the single design document. How to install and use the tool: [MAN
 Relevance → risk → efficiency:
 
 - **Relevance score** (language model), 0-1: how likely the change affects a test. An input of the model, not a failure probability. It comes from tag overlap, see "Relevance by tags".
-- **Risk score** `r(t)` (ML model), 0-1: estimated probability that the test fails on this change; `theta_lo` and `theta_hi` apply to it. For a test without history the **fixed score** (static analysis and relevance) plays this role.
+- **Risk score** `r(t)` (ML model), 0-1: estimated probability that the test fails on this change; `theta_lo` and `theta_hi` apply to it. For a test without history the **fixed score** (static analysis and relevance) plays this role; while the workspace has too few failures the **default model** does ("Default model").
 - **Efficiency score** (campaign builder): by default `r(t) / (d(t) + o)`, failure probability per second of test time, where `o` = `overhead_s` (default 0.5 s) stands for what a test costs besides its run: start, setup, result handling. The budget `B` and every time reported stay the real durations. Other scores are a setting (`[campaign] score`): `linear`, `duration_power` (`r / c^p`), `risk_power` (`r^k / c`), `hazard` (`-ln(1 - r) / c^p`), with `c = d + o`; `stretch` lets tests of risk ≥ `stretch_risk` run past `B` by that share of it. Measured in [docs/evaluation/campaign_score.md](docs/evaluation/campaign_score.md).
 
 ## Model inputs
@@ -44,6 +44,29 @@ One row per (change, test) pair, **27 columns** (current code, `src/tsel/modules
 - Columns 7-21 go through `input_transform` before the model sees them ("Pre-processing"). Duration is not an input.
 - The history windows (`windows`, `days`) are workspace settings; `runs_last_7_days` and `runs_last_28_days` stay on.
 - Importance of the columns: [docs/evaluation/feature_importance.md](docs/evaluation/feature_importance.md).
+
+## Default model
+
+A workspace without its own model scores its tests with the **default model** instead of the fixed score. It is on by default.
+
+| | |
+|---|---|
+| Files | `src/tsel/models/default_c.bin` (the model), `default_c.json` (its metadata), `default_c.md` (how it was made) |
+| Used | until the workspace has its own model **and** `min_failures` (10) failures; then the own model takes over |
+| Setting | `[risk] default_model`: `"builtin"` (default), a path to another `.bin`, `""` = off (fixed score) |
+| Trained on | the older commits of cJSON and rtdrive, with the history columns blank on half of the rows, so it works without history |
+| Inputs | all columns except the history ones (those are missing); the model's own `input_transform` is applied |
+| Not | the base of the own training: that is `[risk] base_model`, empty by default |
+| Retrain | `python tools/default_model_study.py --project NAME WS HISTORY ... --out DIR --save-default FILE` |
+
+Measured by `tools/default_model_study.py` ([docs/evaluation/default_model/results.json](docs/evaluation/default_model/results.json)): failing (change, test) pairs found among the top 10 % of the tests of each change, history columns blank (a new workspace), held-out commits.
+
+| Test project | Fixed score | Default model trained on the other project only | Own model |
+|---|---|---|---|
+| cJSON | 45 % | 61 % | 59 % |
+| rtdrive | 32 % | 37 % | 48 % |
+
+On rtdrive the model trained on cJSON ranks better than the fixed score at the top 10 % but its average precision is lower (0.109 against 0.131); on a project it was not trained on the result is mixed.
 
 ## Recall mode
 
@@ -286,7 +309,7 @@ class SnapshotRun(ABC):            # used with "with"
 - cJSON uses Unity (`RUN_TEST(name)` in `tests/*.c`), rtdrive its own small framework (`T_RUN(name)` in `test/*/test_*.c`). The run macro is the signal; names are not. A test uses what its function and the helpers of its file use; `graph` keeps test code out of the graph itself and lets a test file see the statics of a `.c` file it includes. Durations come from `duration_s` in the history files.
 - **Static analysis and the test catalog.** The mapping from tests to code entities is static analysis: `SourceParser` finds the test cases and what each uses, `CodeIndexer` turns that into `test_map` (entity → tests) in the cached index. The catalog (`tests.yaml`) is not part of it. It is stored data kept by `CatalogUpdater`: which tests exist, their tags, `active`, `suggested_tags`. It takes the list of found tests from the parser but holds no code links, so the mapping is rebuilt from the code for every change and never read from the catalog.
 - `ChangeLocator` returns an empty list if no code changed. `CatalogUpdater` adds and tags new tests, marks missing ones inactive, never overwrites `tagged_by: person`; its `Tagger`, `CatalogStore` and the sources are given to it when it is created, as `LlmClient` is to `Tagger` and `CacheStore` to the cached wrappers.
-- `HistoryGate` sends all tests past the model while the workspace has fewer than `min_failures` failures. `DurationProvider` may use runs the tool chose; `default_duration_s` is its fallback.
+- `HistoryGate` sends all tests past the own model while the workspace has fewer than `min_failures` failures (they get the default model's risk, or the fixed score if it is off). `DurationProvider` may use runs the tool chose; `default_duration_s` is its fallback.
 - `TrainingSetBuilder`: labels only from tests that ran, only commits on main, recent runs may weigh more.
 - `ModelMeta`: module name, version, trained-on commit, feature names, history variant. The risk model is found by it, not guessed from the bytes.
 - Input groups stay switchable: the model gets the columns of the providers listed in `features`. The fixed score is also an input column, so the model learns when to trust it. A `Round` keeps its `FeatureTable`, so retraining uses the inputs as they were at decision time.
@@ -468,7 +491,8 @@ days = [7, 28]                           # activity: number of runs in the last 
 [risk]
 base_model = ""                          # shared base model to continue from; empty = from scratch
 min_runs = 1                             # a test with fewer history runs has no history and skips the model
-min_failures = 10                        # failures needed before the model replaces the fixed score
+min_failures = 10                        # failures needed before the own model replaces the default model
+default_model = "builtin"                # scores all tests until there is an own model and min_failures failures: builtin | a .bin file | "" = off
 simulated = ""                           # file of simulated failing changes to train with; empty = none
 simulated_share = 0.25                   # their share of real + simulated commits
 simulated_weight = 0.5                   # weight of a simulated row; a real one weighs 1
@@ -581,7 +605,7 @@ The first five need no test run and are built. The runtime ones need instrumente
 - XGBoost accepts missing values and learns for each split which way they go, so it needs nothing filled in. This works only if rows with missing history are also in the training data. Logistic regression needs a filled value.
 - A filled value comes with an input giving the number of runs of the test, so the model can tell a filled value from a real one.
 - The value is computed from the history at the time of the change, never from later runs.
-- `min_failures` stays as it is: a workspace with too few failures sends all tests past the model.
+- `min_failures` stays as it is: a workspace with too few failures sends all tests past its own model.
 - Open: what logistic regression gets for "time since the last failure" when there is none.
 - In the code: the `history` provider and the `min_runs` gate take the variant as `little` = `bypass` (default) | `empty` | `median` | `mean` (not a setting yet; for `tsel evaluate`).
 
@@ -617,6 +641,18 @@ Two pipelines for daily use (A, D) and a replay (B) that repeats them over old h
 (A change flagged "no functional change" runs no tests, except those with risk ≥ `gate_risk` (default 0.8, above 1 = off): the flag comes from our own heuristics and may be wrong, so a very high risk is a second line of defence. In the average mode such a round enters the window with only those risks.) (The example workspaces set `overhead_s = 0`, because their tests take milliseconds; for a real project keep 0.5 s only if its tests have realistic durations.)
 
 **Average mode (default) and fixed budget.** Without `--budget`, a change has no time limit of its own. The tool runs every test of risk ≥ `theta_lo` whose efficiency score is at least a threshold λ, and tunes λ on the last `window` earlier rounds (their risks, with today's durations; a round with no functional change counts with risk 0) so that on average the changes use `target_share` of their full-suite time: one change may take 1 %, another 9 %. Until 10 earlier rounds exist the budget is `target_share` of the suite time of that change. `cap_share` > 0 limits one change to that many times the target (tests of risk ≥ `theta_hi` stay). With `--budget` the old behaviour is kept: a fixed number of seconds for this change (`stretch` in `[campaign]` lets risky tests run past it). Measured in [docs/evaluation/campaign_score.md](docs/evaluation/campaign_score.md); the evaluation's table `average` compares both.
+
+**Campaign settings** (`[campaign]`):
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `target_share` | 0.05 | average mode: average share of the suite time per change over many changes; 1 to 5 % was studied |
+| `window` | 100 | average mode: earlier changes that tune the threshold |
+| `cap_share` | 0 | optional hard limit: one change takes at most this many times the target; 0 = off. A cap of 3 gave about the same catch for less time on rtdrive and fewer failures on cJSON |
+| `gate_risk` | 0.8 | tests at or above this risk run even when the change is flagged "no functional change"; above 1 = off. On the examples 0.5, 0.8 and off gave the same counts |
+| `theta_lo`, `theta_hi` | 0.001, 0.8 | below `theta_lo` never chosen; at or above `theta_hi` always chosen |
+| `score`, `exponent` | linear, 1 | efficiency score, see "Scores" |
+| `overhead_s` | 0.5 | added to a test's duration **in the efficiency score only**; the budget and the reported times stay real. On the examples (tests of microseconds) 0.5 s was far worse than 0; the example workspaces set 0 |
 
 Read-only (the prototype also writes the round and the cache). The input groups can be switched off in `features` / `tagger`.
 
@@ -718,6 +754,17 @@ Predict first, update after, so every prediction is on unseen data (walk-forward
 - Failures are also counted separately as new (the test did not fail at its last run) and repeated.
 - The compared settings are measured on the held-out commits, so a default picked from these tables is tuned on the data it is reported on.
 - Not built: base model, the history window variants, retraining after every commit, time of the tool itself. Evaluate reads nothing from the workspace's runs or models and changes only its cache and report.
+
+**Results of 5 December 2026** (27 columns, new campaign builder; one run, one seed; [docs/evaluation/2026-12-05/](docs/evaluation/2026-12-05/summary.md)). Failures caught, rolling evaluation (rtdrive 700, cJSON 539 failures):
+
+| Limit | rtdrive (old → new) | cJSON (old → new) |
+|---|---|---|
+| time budget 20 % per change | 636 → 636 | 423 → 419 |
+| time budget 10 % | 627 → 627 | 398 → 377 (397 with overhead 0) |
+| time budget 5 % | 604 → 611 | 356 → 357 |
+| average mode, target 5 %, overhead 0 | 596 (fixed budget 617) | 432 (fixed budget 367) |
+
+The new inputs and builder change little; average mode helps on cJSON, not on rtdrive. Details: [average_mode.md](docs/evaluation/2026-12-05/average_mode.md), [campaign_score.md](docs/evaluation/campaign_score.md).
 
 ### D. Update after merge (main)
 

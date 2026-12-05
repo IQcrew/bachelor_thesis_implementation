@@ -72,7 +72,7 @@ class CommandLineTest(unittest.TestCase):
         self.assertIn("4 active", self.tsel("add-tests", "--ws", self.ws, "--commit", self.first))
 
         cold = self.select(self.first, self.change)
-        self.assertIsNone(cold["model_version"])
+        self.assertEqual(cold["model_version"], "default")       # the built-in model
         self.assertIn("test/test_uart.c::test_send_writes_data", [i["test"] for i in cold["tests"]])
 
         self.tsel("update", "--ws", self.ws, "--commit", self.first, "--results", self.results())
@@ -84,7 +84,7 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(self.select(self.change, self.comment, "--recall")["tests"], [])
         # a real change now goes through the model
         warm = self.select(self.first, self.change)
-        self.assertIsNotNone(warm["model_version"])
+        self.assertNotIn(warm["model_version"], (None, "default"))
 
         self.assertTrue(list((self.ws / "intermediates").iterdir()))
         shutil.rmtree(self.ws / "data" / "cache")           # the cache can be deleted at any time

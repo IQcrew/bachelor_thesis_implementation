@@ -80,6 +80,7 @@ class RiskSettings:
     base_model: str
     min_runs: int
     min_failures: int
+    default_model: str = "builtin"   # used until the own model takes over: builtin | a .bin file | "" = off
     simulated: str = ""             # file of simulated failing changes to train with; empty = none
     simulated_share: float = 0.25
     simulated_weight: float = 0.5

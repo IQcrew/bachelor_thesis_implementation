@@ -12,6 +12,9 @@ class HistoryGate(Module, Protocol):
     def split(self, tests: list[TestId], runs: list[TestRun]) -> tuple[list[TestId], list[TestId]]:
         """(with history, without)."""
 
+    def enough_failures(self, runs: list[TestRun]) -> bool:
+        """Whether the history holds enough failures to leave the default model behind."""
+
 
 class RiskModel(Module, Protocol):
     """Learn the risk score and predict it. Stateless; only the model itself reads the bytes."""

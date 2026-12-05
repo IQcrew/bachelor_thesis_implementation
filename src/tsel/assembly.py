@@ -1,11 +1,35 @@
 """The modules that workspace.toml names, put together for the pipelines."""
+import json
+from pathlib import Path
+
 from . import registry
 from .config import Config, ConfigError
 from .modules.code.cached_parser import CachedParser
 from .modules.llm.cached_tagger import CachedTagger
+from .modules.risk.model_data import unpack
 from .pipelines.experiment import Experiment
-from .pipelines.tools import Simulated, Tools
-from .types import CampaignSettings
+from .pipelines.tools import DefaultModel, Simulated, Tools
+from .serialize import from_dict
+from .types import CampaignSettings, ModelMeta
+
+BUILTIN_MODEL = Path(__file__).resolve().parent / "models" / "default_c.bin"
+
+
+def load_default_model(config: Config) -> DefaultModel | None:
+    """The model of [risk] default_model, with its ModelMeta from the .json beside it."""
+    named = config.risk.default_model
+    if not named:
+        return None
+    path = BUILTIN_MODEL if named == "builtin" else config.resolve(named)
+    try:
+        blob = path.read_bytes()
+        text = path.with_suffix(".json").read_text(encoding="utf-8-sig")
+        meta = from_dict(ModelMeta, json.loads(text))
+        unpack(f"tsel-{meta.module}", blob)             # fails if these are not the bytes of such a model
+    except (OSError, ValueError) as error:
+        raise ConfigError(f"[risk] default_model {path} cannot be read: {error} "
+                          '(default_model = "" switches it off)') from error
+    return DefaultModel(blob, meta)
 
 
 def build_tools(config: Config) -> Tools:
@@ -48,7 +72,7 @@ def build_tools(config: Config) -> Tools:
         settings=CampaignSettings(config.campaign.theta_lo, config.campaign.theta_hi, config.campaign.target_share,
                                   config.campaign.window, config.campaign.cap_share, config.campaign.gate_risk),
         history_variant=config.history.active, main_branch=project.main_branch,
-        base_model=base_model, simulated=simulated)
+        base_model=base_model, simulated=simulated, default_model=load_default_model(config))
 
 
 def build_experiment(config: Config) -> Experiment:
