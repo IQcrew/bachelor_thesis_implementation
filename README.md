@@ -10,6 +10,8 @@ Prototype of the tool from the bachelor thesis *Choosing Tests under a Time Limi
 | [examples/README.md](examples/README.md) | example projects and their generators |
 | [docs/evaluation/](docs/evaluation/2026-12-05/summary.md) | measured results (this file holds none) |
 
+In all diagrams: blue = stored data; thick arrow = write; dotted arrow = read; thin arrow = order or data passed; orange step = writes stored data.
+
 ## Scores
 
 | Score | What it is |
@@ -22,6 +24,21 @@ Prototype of the tool from the bachelor thesis *Choosing Tests under a Time Limi
 The overhead is used in the score only. Budgets and reported times are real durations.
 
 **Which risk a test gets:**
+
+```mermaid
+flowchart TD
+  Q1{"Own model exists and<br/>history has at least<br/>min_failures failures?"}
+  Q1 -- no --> Q2{"default model on?"}
+  Q2 -- yes --> DEF["Default model<br/>all tests"]
+  Q2 -- no --> FIX["Fixed score<br/>all tests"]
+  Q1 -- yes --> Q3{"Test has at least<br/>min_runs history runs?"}
+  Q3 -- yes --> OWN["Own model"]
+  Q3 -- no --> FIX2["Fixed score"]
+  DEF --> RL["Risk list"]
+  FIX --> RL
+  OWN --> RL
+  FIX2 --> RL
+```
 
 | Situation | Risk comes from |
 |---|---|
@@ -116,6 +133,23 @@ Call-graph features of the Google study. An edge goes from user to used entity, 
 
 The language model only assigns tags; arithmetic compares them.
 
+```mermaid
+flowchart TD
+  DIFF["Diff of the change"] --> F["Cosmetic-hunk filter<br/>no model"]
+  F -- nothing left --> NF["No tags,<br/>no functional change"]
+  F --> AREA["1 Area question<br/>grouped tag sets only"]
+  TAGS[("Tag set<br/>catalog/tags.yaml")] -.-> AREA & Q
+  AREA --> Q["2 Tag question<br/>main, slight, no functional change"]
+  Q --> SIB["3 Sibling-tags question<br/>added as slight"]
+  SIB --> CT["Tags of the change"]
+  CT --> OV["Overlap formula<br/>cosine or coverage"]
+  TT[("Tags of each test<br/>catalog/tests.yaml")] -.-> OV
+  OV --> REL["relevance per test"]
+  CACHE[("LLM answers<br/>cache/")] <-.-> AREA & Q & SIB
+  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
+  class TAGS,TT,CACHE store
+```
+
 1. **Tests are tagged before any pull request** (`tsel add-tests`, pipeline D). Tags are stored in the catalog.
 2. **A change is tagged once** from its diff, with the "no functional change" flag. A test that is new in the change is tagged in memory only.
 3. **Strengths:** 0 (not touched), 0.5 (`slight`) or 1 (`main`). The model picks a level by name, never a number. Stored as `tags` (all above 0) and `slight` (those at 0.5).
@@ -182,6 +216,19 @@ Every part will be replaced later (static analysis, language model, risk model, 
 5. Every interface has a **contract test** run against every implementation.
 6. One interface, one job, done completely. `RiskModel` (train, predict) is a deliberate exception. One adapter class may implement several interfaces.
 7. Each round records name and version of every module used.
+
+```mermaid
+flowchart TD
+  CLI["cli.py<br/>commands"] --> PIPE["pipelines/<br/>call modules in order"]
+  CFG[("workspace.toml")] -.-> ASM["assembly.py + registry.py<br/>pick implementations by name"]
+  ASM --> PIPE
+  PIPE --> PORTS["ports/<br/>interfaces"]
+  MOD["modules/<br/>implementations"] -- implement --> PORTS
+  PORTS -- exchange --> TYPES["types.py<br/>plain data"]
+  MOD --> EXT["git, llama.cpp, XGBoost, files"]
+  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
+  class CFG store
+```
 
 ## Modules and interfaces
 
@@ -258,17 +305,29 @@ That list is the same for every commit. Test cases are looked for in test files 
 
 ```mermaid
 flowchart TD
-  CH["1 Change (base, head)"] --> SA["2a Static analysis"] & LLM["2b Tags (LLM)"]
-  TR["Older runs"] --> HI["2c History"]
+  CH["1 Change (base, head)"] --> SA["2a Static analysis<br/>unchanged files from cache"] & LLM["2b Tags (LLM)"]
+  TR["Tests and their runs"] -- only older runs the tool did not choose --> HI["2c History"]
   SA --> IN["3 Inputs per test"]
   LLM --> IN
   HI --> IN
-  IN --> M["4a Risk model"]
-  IN --> FS["4b Fixed score"]
-  M --> RL["Risk list"]
+  IN -- tests with history --> M["4a Risk model<br/>own or default"]
+  IN -- tests without history --> FS["4b Fixed score"]
+  M --> RL["4 Risk list"]
   FS --> RL
-  RL --> CB["5 Campaign"]
+  RL --> CB["5 Campaign: efficiency order,<br/>budget B or average mode"]
   IN -- durations --> CB
+  CB --> OUT["Campaign"]
+  CACHE[("Cache: file facts, LLM answers<br/>cache/")] <-.-> SA & LLM
+  CAT[("Catalog<br/>catalog/")] -.-> LLM & TR
+  RUNS[("Test runs<br/>test_runs.jsonl")] -.-> TR
+  MODELS[("Models<br/>models/")] -.-> M
+  STATE[("State pointer<br/>state.json")] -.-> M
+  DEF[("Default model<br/>default_c.bin")] -.-> M
+  ROUNDS[("Rounds<br/>rounds/")] -. earlier rounds, average mode .-> CB
+  CB ==>|writes the round| ROUNDS
+  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
+  classDef writes fill:#ffd8a8,stroke:#e8590c,color:#000
+  class CAT,CACHE,RUNS,MODELS,STATE,DEF,ROUNDS store
 ```
 
 | # | Step | Modules |
@@ -312,11 +371,51 @@ The last three rows are not in the template file; add them to change them.
 
 ### B. Replay of old history
 
+```mermaid
+flowchart TD
+  HF[("History file<br/>history.json")] -.-> L
+  L["Commits of main, oldest first"] --> W["Warm-up: first commits,<br/>update only (as D)"]
+  W --> P
+  subgraph LOOP["for each commit"]
+    P["1 Predict (as A, recall mode)"] --> D["2 Update (as D)"]
+  end
+  D -- next commit --> P
+  D -- none left --> OUT["Trained model, rounds with predictions"]
+  P ==>|writes| ROUNDS[("Rounds<br/>rounds/")]
+  D ==>|writes| CAT[("Catalog<br/>catalog/")] & CACHE[("Cache: file facts, LLM answers<br/>cache/")] & ROUNDS
+  D ==>|writes| RUNS[("Test runs<br/>test_runs.jsonl")] & MODELS[("Models<br/>models/")] & STATE[("State pointer<br/>state.json")]
+  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
+  classDef writes fill:#ffd8a8,stroke:#e8590c,color:#000
+  class P,D writes
+  class HF,CAT,CACHE,ROUNDS,RUNS,MODELS,STATE store
+```
+
 Walks the commits of main from the first to the last one in the history file: **predict (A, recall mode), then update (D)**, so every prediction is on unseen data. Needs a workspace without recorded runs. `--warmup N` only updates the first N commits (history and catalog build-up); commits without runs are never predicted. `--train-every N` trains after every N-th commit with results. It is the way to get a trained model from old results, since training needs rounds with inputs.
 
 `replay` records predictions in the rounds but measures nothing; measuring is `tsel evaluate`.
 
 ### C. Update the test catalog
+
+```mermaid
+flowchart TD
+  CM["Commit (default: tip of main)"] --> P["1 Find test cases<br/>and what each uses"]
+  P --> CMP["2 Compare with the catalog"]
+  CMP -- new or changed code --> TAG["Tag with the LLM"]
+  CMP -- tagged_by person --> KEEP["Keep tags"]
+  CMP -- not found --> OFF["active: false"]
+  TAG --> SAVE["3 Save entries"]
+  KEEP --> SAVE
+  OFF --> SAVE
+  CACHE[("Cache: file facts, LLM answers<br/>cache/")] <-.-> P & TAG
+  STATE[("State pointer<br/>state.json")] -.-> CMP
+  TAGS[("Tag set<br/>catalog/tags.yaml")] -.-> TAG
+  CAT[("Catalog<br/>catalog/tests.yaml")] -.-> CMP
+  SAVE ==>|writes| CAT
+  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
+  classDef writes fill:#ffd8a8,stroke:#e8590c,color:#000
+  class SAVE writes
+  class CACHE,STATE,TAGS,CAT store
+```
 
 1. `SourceParser` lists the test cases and what each uses.
 2. `CatalogUpdater`: new tests, and tests whose code changed, are tagged. Tags with `tagged_by: person` are never overwritten.
@@ -328,10 +427,18 @@ Later (not built): if many tests fit no tag, draft a revised tag set for a perso
 
 ```mermaid
 flowchart TD
-  IN["Merged commit, test results"] --> AN["1a Static analysis"] & C["1b Update catalog"]
+  IN["Merged commit, its test results"] --> AN["1a Static analysis"] & C["1b Update test catalog"]
   AN --> REC["2 Record round and results"]
   C --> REC
-  REC --> T["3 Train, set state"]
+  REC --> T["3 Train model, set state"]
+  AN ==>|writes| CACHE[("Cache: file facts, LLM answers<br/>cache/")]
+  C ==>|writes| CAT[("Catalog<br/>catalog/")] & CACHE
+  REC ==>|writes| ROUNDS[("Rounds<br/>rounds/")] & RUNS[("Test runs<br/>test_runs.jsonl")] & CACHE
+  T ==>|writes| MODELS[("Models<br/>models/")] & STATE[("State pointer<br/>state.json")]
+  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
+  classDef writes fill:#ffd8a8,stroke:#e8590c,color:#000
+  class AN,C,REC,T writes
+  class CAT,CACHE,ROUNDS,RUNS,MODELS,STATE store
 ```
 
 | # | Step | Writes |

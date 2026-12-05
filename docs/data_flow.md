@@ -10,6 +10,74 @@ Types are in [`types.py`](../src/tsel/types.py), interfaces in [`ports/`](../src
 
 ## Pipeline A (`select`)
 
+Blue = stored data; dotted = read; thick = write. Arrow numbers match the table.
+
+```mermaid
+flowchart TD
+  VCS["VersionControl<br/>git_cli"]
+  FL["FileLister<br/>globs, json"]
+  PAR["SourceParser<br/>c_raw, cached"]
+  IDX["CodeIndexer<br/>graph"]
+  LOC["ChangeLocator<br/>by_hash"]
+  TAG["Tagger<br/>llm_tagger, cached"]
+  LLM["LlmClient<br/>local_llama"]
+  CTX["pipeline puts together<br/>ChangeContext"]
+  FEAT["FeatureProviders<br/>history, static_graph,<br/>relevance, change_scope"]
+  JOIN["InputBuilder<br/>join"]
+  COLD["ColdStartScorer<br/>fixed_score"]
+  GATE["HistoryGate<br/>min_runs"]
+  TR["InputTransform<br/>commit_log_zscore, none"]
+  MODEL["RiskModel<br/>xgboost, logreg"]
+  MERGE["RiskMerger<br/>union"]
+  DUR["DurationProvider<br/>run_statistic"]
+  CG["ChangeGate<br/>entities_and_flag"]
+  CB["CampaignBuilder<br/>threshold_budget"]
+  OUT["select command:<br/>print and save"]
+  CAT[("CatalogStore")]
+  RS[("RunStore")]
+  RO[("RoundStore")]
+  MS[("ModelStore")]
+  ST[("StateStore")]
+  CS[("CacheStore")]
+
+  VCS -->|"1 CommitInfo, Diff, SourceTree"| PAR
+  FL -->|"2 FileList"| PAR
+  PAR -->|"3 FileFacts"| IDX
+  PAR -->|"3 FileFacts"| LOC
+  IDX -->|"4 CodeIndex new, old"| CTX
+  LOC -->|"5 list of Entity"| CTX
+  VCS -->|"1 Diff"| TAG
+  CAT -.->|"TagSet"| TAG
+  TAG <-->|"prompt, answer"| LLM
+  TAG -->|"6 ChangeTags, TestTags"| CTX
+  CAT -.->|"7 list of TestCase"| CTX
+  RS -.->|"7 older TestRun"| CTX
+  CTX -->|"7 ChangeContext"| FEAT
+  FEAT -->|"8 FeatureTables"| JOIN
+  JOIN -->|"8 FeatureTable"| COLD
+  COLD -->|"9 fixed_score column"| TR
+  RS -.-> GATE
+  GATE -->|"10 with history, without"| MODEL
+  TR -->|"11 FeatureTable"| MODEL
+  ST -.->|"current model"| MODEL
+  MS -.->|"bytes, ModelMeta"| MODEL
+  MODEL -->|"11 risks"| MERGE
+  COLD -->|"11 risks without history"| MERGE
+  RS -.-> DUR
+  LOC -->|"5"| CG
+  TAG -->|"6"| CG
+  MERGE -->|"11 risks"| CB
+  DUR -->|"12 seconds per test"| CB
+  CG -->|"13 bool"| CB
+  RO -.->|"earlier rounds"| CB
+  CB -->|"14 Campaign"| OUT
+  CB ==>|"Round"| RO
+  PAR <-.-> CS
+  TAG <-.-> CS
+  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
+  class CAT,RS,RO,MS,ST,CS store
+```
+
 | # | From → value | Type |
 |---|---|---|
 | 1 | `VersionControl.commit`, `.diff`, `.files_at` | `CommitInfo`, `Diff`, `SourceTree` |
@@ -27,7 +95,63 @@ Types are in [`types.py`](../src/tsel/types.py), interfaces in [`ports/`](../src
 | 13 | `ChangeGate.no_functional_change` | `bool` |
 | 14 | `CampaignBuilder.build` | `Campaign` |
 
-## Pipelines D, C, import, replay, evaluate
+## Pipelines D, C, import, replay
+
+```mermaid
+flowchart TD
+  FILE[("History file<br/>JSON")]
+  HS["HistorySource<br/>history_json"]
+  SIMF[("Simulated changes<br/>JSON")]
+  SIM["SimulatedSource<br/>simulated_json"]
+  PAR["SourceParser<br/>c_raw"]
+  TAG["Tagger<br/>llm_tagger"]
+  UPD["CatalogUpdater<br/>sync"]
+  A["steps of A<br/>up to the inputs"]
+  TSB["TrainingSetBuilder<br/>from_rounds"]
+  MODEL["RiskModel<br/>xgboost, logreg"]
+  CAT[("CatalogStore")]
+  RS[("RunStore")]
+  RO[("RoundStore")]
+  MS[("ModelStore")]
+  ST[("StateStore")]
+
+  FILE --> HS
+  HS -->|"CommitRecord: import"| RS
+  HS -->|"CommitRecord: replay"| A
+  PAR -->|"list of FoundTest"| UPD
+  TAG -->|"TestTags"| UPD
+  UPD ==>|"CatalogChange"| CAT
+  A ==>|"Round with FeatureTable"| RO
+  A ==>|"results as TestRun"| RS
+  RO -.->|"list of Round"| TSB
+  RS -.->|"list of TestRun"| TSB
+  SIMF --> SIM
+  SIM -->|"SimulatedChange"| TSB
+  TSB -->|"TrainingSet"| MODEL
+  MODEL ==>|"bytes and ModelMeta"| MS
+  MS -->|"version"| ST
+  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
+  class FILE,SIMF,CAT,RS,RO,MS,ST store
+```
+
+## Evaluate
+
+```mermaid
+flowchart TD
+  FILE[("History file<br/>JSON")] --> HS["HistorySource"]
+  HS -->|"CommitRecord"| SPLIT["Split in time:<br/>training, held out"]
+  SPLIT -->|"training commits"| TRAIN["TrainingSetBuilder<br/>+ RiskModel"]
+  SPLIT -->|"held-out commits"| PRED["Tool settings<br/>and Baselines"]
+  TRAIN -->|"model"| PRED
+  PRED -->|"Campaign + outcomes"| EV["Evaluator<br/>metrics"]
+  EV -->|"MethodResult"| REP["Report<br/>tables"]
+  REP ==> OUT[("results.md, results.json<br/>reports/evaluation/")]
+  CACHE[("Cache<br/>cache/")] <-.-> SPLIT
+  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
+  class FILE,OUT,CACHE store
+```
+
+## Types passed by D, C, import, replay, evaluate
 
 | From → value | Type |
 |---|---|
