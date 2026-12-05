@@ -2,6 +2,8 @@
 
 Prototype of the tool from the bachelor thesis *Choosing Tests under a Time Limit* (FI MU). For a code change in a C project it estimates how likely each test is to fail and picks the tests to run. Offline command-line tool on a workspace folder. Runs on Windows; nothing may block a Linux version.
 
+**This is a small prototype that demonstrates what the approach can do. It is not ready for production use:** see [Prototype and production](#prototype-and-production).
+
 | Document | Content |
 |---|---|
 | this file | design: what the tool does and how |
@@ -486,21 +488,31 @@ The tool only predicts; it does not influence which tests run.
 
 ## Prototype and production
 
-The prototype assumes a **linear history** of main. Production parts only let the tool run at scale; they do not change precision or time saved, which the thesis shows.
+The prototype is small on purpose: it demonstrates the capabilities on example projects, on one Windows machine. It assumes a **linear history** of main. A production version has to be better, above all for large codebases and many users:
+
+| Area | Prototype | A production version needs |
+|---|---|---|
+| storage | JSON, JSONL and YAML files in a local folder | a database |
+| synchronization | one user, one run at a time | locking and handling of concurrent writes |
+| large codebases | built and tried on small example projects | faster analysis and storage that scales |
+| platform | Windows | Linux support or a Docker image |
+| language model | small local model (Qwen3.5 4B) | a stronger model |
+| integration | run by hand; test results come in as files | CI integration, monitoring |
+
+How the pipelines differ between the two:
 
 | | Prototype | Production (later) |
 |---|---|---|
 | history | linear, on main | parallel pull requests |
 | writes shared data | D, plus `select` (round, cache) and `add-tests` | only D, the post-merge pipeline |
 | pull request (A) | on commits of main, one after another | parallel, read-only; only changed files re-analysed, rest from main's cache |
-| storage | local files, one machine, one component | shared database, locking, monitoring |
 
 - D is the same code in both: replay calls it over history, production after each merge.
 - Main's cache may lag behind a pull request's base: entries are keyed by content, missing ones are recomputed.
 - Test cases live in git; their catalog entries and runs are written only by D.
 - The code of a new test counts as changed in the pull request that adds it, so its fixed score is high there.
 - A new test whose risk never gets high enough stays new; nightly full runs on main (the main source of labels) give it its first runs.
-- Pull request results do not reach training data. Later: promote them after merge (after squash or rebase this needs the review system's API; NXP platform not known).
+- Pull request results do not reach training data. Later: promote them after merge (after squash or rebase this needs the review system's API).
 - Rejected: metadata in the analysed repository under `.tsel/`.
 
 **The thesis text differs and must be adjusted:** history is gated per test, not per project; it describes `.tsel/` metadata as the production design; it tags a test once, the prototype re-tags it when its code changes.
@@ -693,6 +705,6 @@ Upgrades that should not touch the pipelines: another `LlmClient` (Claude, Gemin
 
 **Out of scope:** flaky tests (assumed excluded from the history beforehand), build file changes (Makefile, CMake, Bazel), converting CI records to the history JSON, running tests, a per-change budget that adapts itself.
 
-The tool is meant for NXP, where the final training runs without us, so the approach is proved on public projects: cJSON (real history plus generated bugs), rtdrive (generated), Zephyr (planned), see [examples/README.md](examples/README.md).
+The approach is demonstrated on public projects: cJSON (real history plus generated bugs), rtdrive (generated), Zephyr (planned), see [examples/README.md](examples/README.md).
 
-**Open:** whether an approved new tag is offered to already tagged tests; warm-up size; the exact fixed score and `min_failures`; how registers and test cases are written in NXP sources; whether the 4B model tags well enough; calibration of the fixed score; whether renaming a parameter should count as a change.
+**Open:** whether an approved new tag is offered to already tagged tests; warm-up size; the exact fixed score and `min_failures`; how registers and test cases are written in a target project's sources; whether the 4B model tags well enough; calibration of the fixed score; whether renaming a parameter should count as a change.
