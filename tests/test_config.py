@@ -28,7 +28,7 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(cfg.project.test_run_macros, ["RUN_TEST", "T_RUN"])
         self.assertEqual(cfg.store.kind, "local_files")
         self.assertEqual(cfg.modules.vcs, "git_cli")
-        self.assertEqual(cfg.modules.features, ["history", "static_graph", "relevance"])
+        self.assertEqual(cfg.modules.features, ["history", "static_graph", "relevance", "change_scope"])
         self.assertEqual(cfg.active_history().windows, [20, 100])
         self.assertEqual(cfg.campaign.theta_hi, 0.8)
         self.assertEqual(cfg.risk.min_runs, 1)

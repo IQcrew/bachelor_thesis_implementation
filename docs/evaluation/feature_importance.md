@@ -123,3 +123,29 @@ Checks: SHAP + expected value equals the margin within 1.6e-14; max |margin - xg
 Never used in a split: `static_path`, `tag_group_adc`, `tag_group_aspects`, `tag_group_audio_processing`, `tag_group_dma`, `tag_group_interrupts_and_registers`, `tag_group_motor_control`, `tag_group_pwm`, `tag_category_general`, `tag_category_object`, `tag_category_platform`.
 Constant on the evaluation rows: none.
 Always missing on the evaluation rows: none.
+
+## All input columns (from the code, 5 December 2026)
+
+One row = one (change, test) pair. 27 columns from 5 December 2026 (the importance tables above are of the earlier models with 46 on cJSON and 48 on rtdrive, which had 8 overlap-part, group and category tag columns instead of 23 to 27). Read from `src/tsel/modules/features/`.
+
+| # | column | group | meaning |
+|---:|---|---|---|
+| 1 | `failure_rate_last_20` | history | (failures + 1) / (runs + 2) over the last 20 runs of the test |
+| 2 | `failure_rate_last_100` | history | the same over the last 100 runs |
+| 3 | `runs_last_7_days` | history | runs of the test in the last 7 days |
+| 4 | `runs_last_28_days` | history | runs of the test in the last 28 days |
+| 5 | `commits_since_failure` | history | commits on main since the test last failed |
+| 6 | `static_path` | static graph | 1 if any changed entity reaches the test |
+| 7-9 | `distance_min`, `_median`, `_max` | static graph | shortest path from the changed entity to the test |
+| 10-12 | `tree_size_min`, `_median`, `_max` | static graph | entities that depend on the changed entity |
+| 13-15 | `max_outdegree_min`, `_median`, `_max` | static graph | largest number of entities used by an entity on a shortest path |
+| 16-18 | `paths_min`, `_median`, `_max` | static graph | number of paths (capped at 1e15) |
+| 19-21 | `interface_paths_min`, `_median`, `_max` | static graph | the same, 0 if the changed entity is static |
+| 22 | `fixed_score` | fixed score | hand-set score from static analysis and tag overlap, 0-1 |
+| 23 | `relevance` | tags | cosine overlap of the change's and the test's tags (area, object, platform as one set), 0-1 |
+| 24 | `tag_change_count` | tags | number of tags on the change |
+| 25 | `tag_test_count` | tags | number of tags on the test |
+| 26 | `aspect_risk` | change (LLM) | per change: how many of the 7 risky general aspects it has (half-strength counts 0.5) |
+| 27 | `change_scope` | change (computed) | 0 one function, 1 one module, 2 more |
+
+The static graph columns (6 to 21) are empty when no changed entity reaches the test.

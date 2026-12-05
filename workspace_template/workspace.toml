@@ -12,7 +12,7 @@ register_block_forms = ["cast"]          # macros giving registers: cast ((T *)A
 vcs = "git_cli"                          # reads commits, diffs and files
 analyzer = "c_raw"                       # static analysis of the code and tests
 tagger = "llm_tagger"                    # llm_tagger; the model it asks: llm (default local_llama), see [llm]
-features = ["history", "static_graph", "relevance"]   # input groups; remove one to switch it off
+features = ["history", "static_graph", "relevance", "change_scope"]   # input groups; remove one to switch it off
 input_transform = "commit_log_zscore"    # Google pre-processing of the graph inputs; "none" = off
 risk = "xgboost"                         # risk model
 cold_start = "fixed_score"               # risk score of tests without history
@@ -52,6 +52,7 @@ default_duration_s = 0                   # for tests without a duration; 0 = med
 target_share = 0.05                      # average mode (select without --budget): average share of the suite time over the changes
 window = 100                             # average mode: earlier changes that tune the threshold
 cap_share = 0                            # average mode: one change takes at most this many times the target; 0 = no cap
+gate_risk = 0.8                          # second line of defence: tests with risk >= this run even if the change is flagged "no functional change"; above 1 = never
 overhead_s = 0.5                         # added to a test's duration in the efficiency score only (start, setup, results); 0 = none
 
 [llm]                                    # optional: the local model server (tsel llm start)
@@ -60,5 +61,5 @@ model = ""                               # model name, needed by Ollama only
 timeout_s = 600                          # longest wait for one answer
 
 [snapshots]                              # optional: what each step of the latest runs produced, to read
-keep = 10                                # runs kept, older ones are deleted; 0 = off
+keep = 100                               # runs kept, older ones are deleted; 0 = off
 path = "intermediates"                   # folder, relative to this file or absolute

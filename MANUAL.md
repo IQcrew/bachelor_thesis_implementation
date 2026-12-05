@@ -275,6 +275,7 @@ All in `workspace.toml`. A typo in a key name, or a value out of range, stops th
 | `[campaign] target_share` | 0.05 | average mode (`select` without `--budget`): the average share of the full-suite time that the changes use. It holds over many changes, not for each one |
 | `[campaign] window` | 100 | average mode: how many earlier rounds tune the threshold. Until 10 rounds exist, the budget of a change is `target_share` of its own suite time |
 | `[campaign] cap_share` | 0 | average mode: one change may use at most this many times `target_share` (3 = three times). 0 = no cap, the plain average target. With a cap the average falls below the target |
+| `[campaign] gate_risk` | 0.8 | a change that the tool judges to have no functional effect runs no tests, except those with risk at or above this. A second line of defence in case that judgment is wrong. Above 1 = never |
 | `[campaign] theta_lo` | 0.001 | tests with risk below this are never chosen |
 | `[campaign] theta_hi` | 0.8 | tests with risk at or above this are always chosen, even if they use up the budget. Must be between `theta_lo` and 1 |
 | `[campaign] overhead_s` | 0.5 | seconds added to each test's duration **when ranking only** (start, setup, results). The budget and all printed times use real durations. 0 = off. Raise it if your tests have a big fixed cost; this favours fewer, longer tests less. It needs realistic test durations: on the example projects (tests of milliseconds) it hides the durations and the ranking becomes almost "risk only", so their workspaces set 0 |
@@ -282,14 +283,14 @@ All in `workspace.toml`. A typo in a key name, or a value out of range, stops th
 | `[campaign] default_duration_s` | 0 | duration for a test with no recorded run. 0 = median of the known tests |
 | `[campaign] score`, `exponent`, `stretch`, `stretch_risk` | `linear`, 1, 0, 1 | how risk and time are weighed (`linear`, `duration_power`, `risk_power`, `hazard`) and whether very risky tests may go over the budget. Leave as is unless you know why. **[not verified]** that these keys are in the template: they are in the code but not in `workspace_template\workspace.toml` |
 | `[modules] input_transform` | `"commit_log_zscore"` | pre-processing of the code-graph numbers before the model sees them. `"none"` switches it off. **After changing it, run `tsel train`.** |
-| `[modules] features` | `["history", "static_graph", "relevance"]` | input groups. Remove one to switch it off |
+| `[modules] features` | `["history", "static_graph", "relevance", "change_scope"]` | input groups. Remove one to switch it off |
 | `[modules] tagger` | `"llm_tagger"` | `"none"` works without the language model (no tags, so no relevance score) |
 | `[risk] min_failures` | 10 | failures needed in the stored history before the trained model is used instead of the starting score |
 | `[risk] min_runs` | 1 | a test with fewer recorded runs than this skips the model |
 | `[risk] simulated` | `""` | file of made-up failing changes for training; empty = none |
 | `[llm] url` | `http://127.0.0.1:8080` | where the model server is |
 | `[llm] timeout_s` | 600 | longest wait for one model answer |
-| `[snapshots] keep` | 10 | how many runs keep their step-by-step files (section 8). 0 = off |
+| `[snapshots] keep` | 100 | how many runs keep their step-by-step files (section 8). 0 = off |
 | `[store] path` | `"data"` | where all stored data is |
 
 Do not change the `[modules]` names other than the ones above, unless you are told to.
@@ -338,7 +339,7 @@ Back up `data\` (except `cache\`) if the history matters to you.
 - `efficiency` is the number the order is based on; compare it between tests, not between runs.
 - `model_version` is null when there is no model yet.
 - `recall: true` means the file is only a prediction.
-- An **empty list** means the tool found no reason to run any test: no code entity changed, or the change was judged to have no functional effect (comments, formatting), or all risks are below `theta_lo`. Your CI's own always-run smoke tests are not the tool's business.
+- An **empty list** means the tool found no reason to run any test: no code entity changed, or the change was judged to have no functional effect (comments, formatting), or all risks are below `theta_lo`. For a change judged to have no functional effect the list is not always empty: tests with risk at or above `gate_risk` still run. Your CI's own always-run smoke tests are not the tool's business.
 - In the average mode the time of a single change is not limited; it follows from the risks. The cap (`cap_share`) can limit it.
 - With `--budget`, the total time of the list stays within the budget, except tests with risk at or above `theta_hi`, which are always included. If these alone exceed the budget, the list is longer than the budget. The first line of `select`'s output shows the total.
 

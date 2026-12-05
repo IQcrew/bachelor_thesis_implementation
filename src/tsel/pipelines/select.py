@@ -5,8 +5,8 @@ the results recorded later do not count as chosen by the tool.
 """
 from ..ports.snapshot import SnapshotRun
 from ..ports.store import StoreError
-from ..types import Campaign, Round, TestId
-from .common import Inputs, analyse, average_campaign, build_inputs, rows_of
+from ..types import Round, TestId
+from .common import Inputs, analyse, average_campaign, build_inputs, gate_campaign, gated_risks, rows_of
 from .tools import Tools
 
 
@@ -24,12 +24,17 @@ def select(tools: Tools, base: str, head: str, budget_s: float | None = None, re
         risks, model_version = _risks(tools, inputs, ids, run)
         run.step("risks", risks)
         durations = run.step("durations", tools.durations.durations(ids, inputs.runs))
+        earlier = _earlier(tools, head, durations)
+        run.step("campaign_inputs", {"mode": "budget" if budget_s is not None else "average",
+                                     "budget_s": budget_s, "earlier_changes": len(earlier),
+                                     "settings": tools.settings})
         if run.step("no_functional_change",
                     tools.change_gate.no_functional_change(analysis.changed, inputs.change_tags)):
-            campaign = Campaign([], float(budget_s or 0.0))
+            campaign = gate_campaign(tools.campaign, risks, durations, tools.settings)
         elif budget_s is None:
-            campaign = average_campaign(tools.campaign, _earlier(tools, head, durations), risks, durations,
-                                        tools.settings)
+            tuned = {}
+            campaign = average_campaign(tools.campaign, earlier, risks, durations, tools.settings, tuned)
+            run.step("average_threshold", tuned)
         else:
             campaign = tools.campaign.build(risks, durations, budget_s, tools.settings)
         run.step("campaign", campaign)
@@ -49,8 +54,8 @@ def _earlier(tools: Tools, head: str, durations: dict) -> list[tuple[dict, dict]
         if rnd.commit == head or not rnd.risks:
             continue
         nothing = not rnd.changed and (rnd.change_tags is None or rnd.change_tags.no_functional_change)
-        found.append(({test: 0.0 if nothing else risk for test, risk in rnd.risks.items() if test in durations},
-                      durations))
+        risks = {test: risk for test, risk in rnd.risks.items() if test in durations}
+        found.append((gated_risks(risks, tools.settings) if nothing else risks, durations))
     return found
 
 
@@ -71,7 +76,8 @@ def _risks(tools: Tools, inputs: Inputs, ids: list[TestId],
         table = inputs.table
         if meta.input_transform != "none":          # as the model learned: over all tests of the change
             table = run.step("model_inputs", tools.transform_by_name(meta.input_transform).transform(table))
-        predicted = tools.risk_by_name(meta.module).predict(blob, rows_of(table, with_history))
+        rows = run.step("model_rows", rows_of(table, with_history))     # exactly what the model gets
+        predicted = tools.risk_by_name(meta.module).predict(blob, rows)
     else:
         version = None
     run.step("predicted", predicted)

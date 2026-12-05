@@ -22,12 +22,6 @@ class ChangeLabelsTest(unittest.TestCase):
         self.assertIsNone(self.compute(t.ChangeLabels(["other"], "unsure"))["label_behaviour"])
         self.assertIsNone(self.compute(None)["kind_other"])
 
-    def test_scope(self):
-        one = [t.Entity("f", "f", "function", "src/a.c")]
-        self.assertEqual(self.compute(None, one)["label_scope"], 0)
-        self.assertEqual(self.compute(None, one * 2, ("src/a.c", "include/a.h"))["label_scope"], 1)
-        self.assertEqual(self.compute(None, one, ("src/a.c", "src/b.c"))["label_scope"], 2)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -114,13 +114,15 @@ class SelectTest(unittest.TestCase):
         self.assertEqual(steps, ["commit", "diff", "facts_old", "facts_new", "index", "index_old",
                                  "changed_entities", "change_tags", "tests", "features_fake", "fixed_score",
                                  "inputs", "history_gate", "predicted", "risks", "durations",
-                                 "no_functional_change", "campaign", "round"])
+                                 "campaign_inputs", "no_functional_change", "campaign", "round"])
 
-    def test_a_replay_is_one_snapshot_run(self):
+    def test_a_replay_keeps_the_runs_inside_it(self):
         tools = make_tools()
         replay(tools, fakes.FakeHistory([t.CommitRecord("c1", day(1), True,
                                                         [t.TestRun(A, "c1", day(1), "passed")])]), 10)
-        self.assertEqual(tools.snapshots.runs, [("replay", ["summary"])])
+        commands = [command for command, _ in tools.snapshots.runs]
+        self.assertEqual(commands.count("replay"), 1)
+        self.assertIn("update", commands)
 
 
 class UpdateTest(unittest.TestCase):

@@ -3,7 +3,7 @@ import unittest
 
 from tsel import types as t
 from tsel.modules.campaign.threshold_budget import ThresholdBudget, average_share_threshold
-from tsel.pipelines.common import MIN_HISTORY, average_campaign
+from tsel.pipelines.common import MIN_HISTORY, average_campaign, gate_campaign, gated_risks
 
 SETTINGS = t.CampaignSettings(theta_lo=0.1, theta_hi=0.8)
 
@@ -176,6 +176,25 @@ class AverageCampaignTest(unittest.TestCase):
         got = average_campaign(ThresholdBudget(), past, self.RISKS, self.DURATIONS,
                                self.settings(target_share=0.75, cap_share=0.5))
         self.assertEqual([i.test for i in got.items], ["a"])             # the limit is 1.5 s
+
+
+class GateCampaignTest(unittest.TestCase):
+    RISKS = {"a": 0.95, "b": 0.5, "c": 0.85}
+    DURATIONS = {"a": 5.0, "b": 1.0, "c": 1.0}
+
+    def settings(self, gate_risk):
+        return t.CampaignSettings(0.01, 0.9, gate_risk=gate_risk)
+
+    def test_a_flagged_change_still_runs_the_tests_of_high_risk(self):
+        got = gate_campaign(ThresholdBudget(), self.RISKS, self.DURATIONS, self.settings(0.8))
+        self.assertEqual([i.test for i in got.items], ["c", "a"])          # whatever the time, best score first
+
+    def test_nothing_if_none_is_high_enough_or_the_gate_is_off(self):
+        self.assertEqual(gate_campaign(ThresholdBudget(), self.RISKS, self.DURATIONS, self.settings(0.99)).items, [])
+        self.assertEqual(gate_campaign(ThresholdBudget(), self.RISKS, self.DURATIONS, self.settings(2.0)).items, [])
+
+    def test_the_window_sees_only_what_ran_anyway(self):
+        self.assertEqual(gated_risks(self.RISKS, self.settings(0.9)), {"a": 0.95, "b": 0.0, "c": 0.0})
 
 
 if __name__ == "__main__":

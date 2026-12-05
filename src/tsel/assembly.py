@@ -46,7 +46,7 @@ def build_tools(config: Config) -> Tools:
         snapshots=build("snapshots"),
         updater=lambda sources: build("catalog_updater", store=store, tagger=tagger, sources=sources),
         settings=CampaignSettings(config.campaign.theta_lo, config.campaign.theta_hi, config.campaign.target_share,
-                                  config.campaign.window, config.campaign.cap_share),
+                                  config.campaign.window, config.campaign.cap_share, config.campaign.gate_risk),
         history_variant=config.history.active, main_branch=project.main_branch,
         base_model=base_model, simulated=simulated)
 

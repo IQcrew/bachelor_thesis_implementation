@@ -1,17 +1,16 @@
 """Pipeline B: go over the old commits of main, oldest first: predict (as A, in recall mode), then
 update (as D) with the recorded results. The first `warmup` commits are only updated.
 
-The whole replay is one snapshot run with one summary; the runs inside it write no snapshots.
+The replay is one snapshot run with one summary; the select and update inside it write their own
+snapshot runs, so with `keep` runs only the newest ones stay.
 
 Measuring the predictions (README "Evaluation") is not part of this yet; each predicted commit
 keeps its campaign in its round.
 """
-import dataclasses
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..ports.history import HistorySource
-from ..ports.snapshot import SnapshotRun
 from .common import parent_of
 from .select import select
 from .tools import Tools
@@ -23,19 +22,6 @@ class Replay:
     commits: int = 0
     predicted: int = 0
     runs: int = 0
-
-
-class _Silent(SnapshotRun):
-    """In place of the snapshots of the pipelines inside a replay."""
-
-    def start(self, command, info=None):
-        return self
-
-    def step(self, name, value):
-        return value
-
-    def __exit__(self, kind, error, trace):
-        pass
 
 
 def replay(tools: Tools, history: HistorySource, budget_s: float | None = None, warmup: int = 0,
@@ -52,8 +38,7 @@ def replay(tools: Tools, history: HistorySource, budget_s: float | None = None, 
     commits = commits[known[0]:known[-1] + 1]
     info = {"budget_s": budget_s, "warmup": warmup, "train_every": train_every}
     with tools.snapshots.start("replay", info) as run:
-        quiet = dataclasses.replace(tools, snapshots=_Silent())
-        done = _walk(quiet, commits, records, budget_s, warmup, train_every, progress)
+        done = _walk(tools, commits, records, budget_s, warmup, train_every, progress)
         run.step("summary", done)
     return done
 

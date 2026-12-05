@@ -98,6 +98,8 @@ class CampaignConfig:
     target_share: float = 0.05          # average mode (select without --budget): average share of the suite time
     window: int = 100                   # average mode: earlier changes that tune the threshold
     cap_share: float = 0.0              # average mode: one change takes at most this many times the target; 0 = no cap
+    gate_risk: float = 0.8              # second line of defence: tests with risk >= this run even when the change is flagged
+                                        # "no functional change"; above 1 = never
     overhead_s: float = 0.5             # added to a test's duration in the efficiency score only (start, setup, results)
 
 
@@ -112,7 +114,7 @@ class LlmSettings:
 @dataclass
 class SnapshotSettings:
     """The optional [snapshots] section: what each step of the latest runs produced."""
-    keep: int = 10              # runs kept; 0 = no snapshots
+    keep: int = 100             # runs kept; 0 = no snapshots
     path: str = "intermediates"
 
 
@@ -175,6 +177,8 @@ def _check(config: Config) -> None:
         raise ValueError("[campaign] duration_stat must be median or mean")
     if not 0 < c.target_share <= 1 or c.window < 1 or c.cap_share < 0:
         raise ValueError("[campaign] needs 0 < target_share <= 1, window >= 1 and cap_share >= 0")
+    if not c.gate_risk > 0:
+        raise ValueError("[campaign] gate_risk must be above 0 (above 1 = off)")
     if not c.overhead_s >= 0:
         raise ValueError("[campaign] overhead_s must be 0 or more")
     if c.score not in ("linear", "duration_power", "risk_power", "hazard"):

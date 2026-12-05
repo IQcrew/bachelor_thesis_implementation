@@ -126,10 +126,23 @@ def rows_of(table: FeatureTable, tests: list[TestId]) -> FeatureTable:
     return FeatureTable(list(table.columns), list(tests), [rows[test] for test in tests])
 
 
+def gate_campaign(builder, risks: dict, durations: dict, settings) -> Campaign:
+    """A change flagged "no functional change": nothing runs except the tests whose risk is at least
+    settings.gate_risk, in case the flag is wrong (a second line of defence, whatever the budget)."""
+    return builder.build(risks, durations, 0.0, type(settings)(settings.gate_risk, settings.gate_risk))
+
+
+def gated_risks(risks: dict, settings) -> dict:
+    """The risks of a round as the window of the average mode sees them when the change was flagged
+    "no functional change": only what ran anyway counts."""
+    return {test: (risk if risk >= settings.gate_risk else 0.0) for test, risk in risks.items()}
+
+
 MIN_HISTORY = 10        # average mode: earlier changes needed before the threshold is tuned
 
 
-def average_campaign(builder, past: list[tuple[dict, dict]], risks: dict, durations: dict, settings) -> Campaign:
+def average_campaign(builder, past: list[tuple[dict, dict]], risks: dict, durations: dict, settings,
+                     info: dict | None = None) -> Campaign:
     """Average mode: no budget per change. The tests whose efficiency score is at least a threshold
     run, and the threshold is tuned on the last `settings.window` earlier changes (their risks and
     durations; a change with nothing to run counts with risks 0) so that on average the changes use
@@ -138,9 +151,13 @@ def average_campaign(builder, past: list[tuple[dict, dict]], risks: dict, durati
     at most that many times the target; the lowest scores go first (tests at theta_hi stay)."""
     whole = sum(durations.get(test, 0.0) for test in risks)
     recent = past[-settings.window:]
+    if info is not None:
+        info.update(changes_used=len(recent), suite_seconds=whole, tuned=len(recent) >= MIN_HISTORY)
     if len(recent) < MIN_HISTORY:
         return builder.build(risks, durations, settings.target_share * whole, settings)
     threshold = builder.average_threshold(recent, settings.target_share, settings)
+    if info is not None:
+        info["threshold"] = threshold
     campaign = builder.with_settings(min_score=threshold).build(risks, durations, 0.0, settings)
     if settings.cap_share > 0:
         limit, used, kept = settings.cap_share * settings.target_share * whole, 0.0, []

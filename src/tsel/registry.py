@@ -49,6 +49,7 @@ MODULES["simulated"]["simulated_json"] = "tsel.modules.history.simulated_json:Si
 MODULES["features"]["history"] = "tsel.modules.features.history:History"
 MODULES["features"]["static_graph"] = "tsel.modules.features.static_graph:StaticGraph"
 MODULES["features"]["relevance"] = "tsel.modules.features.relevance:Relevance"
+MODULES["features"]["change_scope"] = "tsel.modules.features.change_scope:ChangeScope"
 MODULES["features"]["change_shape"] = "tsel.modules.features.change_shape:ChangeShape"
 MODULES["features"]["test_side"] = "tsel.modules.features.test_side:TestSide"
 MODULES["features"]["change_labels"] = "tsel.modules.features.change_labels:ChangeLabelColumns"

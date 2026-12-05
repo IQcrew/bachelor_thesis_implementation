@@ -23,7 +23,7 @@ from statistics import median
 from ..ports.history import HistorySource
 from ..types import (Campaign, CampaignItem, CampaignSettings, ChangeResult, CommitRecord, FeatureTable,
                      MethodResult, Round, SimulatedChange, TrainingSet)
-from .common import average_campaign, parent_of, training_rounds
+from .common import average_campaign, gate_campaign, gated_risks, parent_of, training_rounds
 from .experiment import Experiment
 from .fractions import FRACTIONS, by_count, by_time
 from .samples import Sample, collect, inputs, older
@@ -48,6 +48,7 @@ class Setting:
     sim_weight: float = SIM_WEIGHT
     theta_lo: float | None = None
     theta_hi: float | None = None
+    gate_risk: float | None = None  # risk from which a test runs although the change is flagged "no functional change"
     average: bool = False           # average mode: the share is the target of the average, not a budget per change
     cap: float | None = None        # average mode: most one change takes, in targets (None = as the workspace says)
     campaign: tuple = ()            # ThresholdBudget settings as (name, value) pairs; () = as the workspace says
@@ -388,7 +389,8 @@ class _Evaluation:
             tools.settings.theta_lo if setting.theta_lo is None else setting.theta_lo,
             tools.settings.theta_hi if setting.theta_hi is None else setting.theta_hi,
             share / 100 if setting.average else tools.settings.target_share, tools.settings.window,
-            tools.settings.cap_share if setting.cap is None else setting.cap)
+            tools.settings.cap_share if setting.cap is None else setting.cap,
+            tools.settings.gate_risk if setting.gate_risk is None else setting.gate_risk)
         window = self.shared.windows.setdefault((setting, share), [])     # earlier changes, over the blocks
         builder = tools.campaign.with_settings(**dict(setting.campaign)) if setting.campaign else tools.campaign
         budget = self.fold.full_time * share / 100
@@ -405,7 +407,7 @@ class _Evaluation:
             ids = [x.id for x in sample.tests]
             risks, durations = self._risks(setting, sample, past, trained, gate, explore is None)
             if sample.no_change:
-                campaign = Campaign([], budget)
+                campaign = gate_campaign(builder, risks, durations, settings)
             elif setting.reach == "within":
                 campaign = self._reach_first(sample, risks, durations, budget, settings)
             elif setting.average:
@@ -413,7 +415,7 @@ class _Evaluation:
             else:
                 campaign = builder.build(risks, durations, budget, settings)
             if setting.average:
-                window.append(({test: 0.0 for test in risks} if sample.no_change else risks, durations))
+                window.append((gated_risks(risks, settings) if sample.no_change else risks, durations))
             # every test in the order the tool would run them, for APFDc
             order = builder.build(risks, durations, float("inf"), CampaignSettings(0.0, 1.0))
             if setting.reach == "union":

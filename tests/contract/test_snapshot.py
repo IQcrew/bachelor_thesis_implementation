@@ -170,12 +170,12 @@ class SettingsTest(Base):
     def test_template(self):
         snapshots = registry.build("snapshots", self.config(TEMPLATE))
         self.assertEqual((snapshots.name, snapshots.version), ("json_folder", "1"))
-        self.assertEqual((snapshots.root, snapshots.keep), (self.root, 10))
+        self.assertEqual((snapshots.root, snapshots.keep), (self.root, 100))
 
     def test_the_section_is_optional_and_checked(self):
         without = TEMPLATE[:TEMPLATE.index("[snapshots]")]
         self.assertEqual((self.config(without).snapshots.keep, self.config(without).snapshots.path),
-                         (10, "intermediates"))
+                         (100, "intermediates"))
         self.assertEqual(self.config(without + "[snapshots]\nkeep = 3\n").snapshots.keep, 3)
         for line in ("keep = -1", "count = 3", 'keep = "3"'):
             with self.subTest(line), self.assertRaises(ConfigError):

@@ -295,6 +295,7 @@ class CampaignSettings(Data):
     target_share: float = 0.05      # average mode: average share of the suite time over the changes
     window: int = 100               # average mode: how many earlier changes tune the threshold
     cap_share: float = 0.0          # average mode: one change takes at most this many times the target; 0 = no cap
+    gate_risk: float = 0.8          # a change flagged "no functional change" still runs tests with risk >= this (above 1 = none)
 
 
 @dataclass
