@@ -13,7 +13,6 @@ from ...types import ChangeContext, FeatureTable, TestCase
 from ..code.patch import changed_lines
 
 KINDS = ("function", "macro", "variable", "type", "isr", "register")
-EDITS = ("condition", "constant", "operator", "call_or_return")
 TOKEN = re.compile(r"""//.*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\d[\w.]*|[A-Za-z_]\w*"""
                    r"""|<<=|>>=|->|\+\+|--|<<|>>|&&|\|\||[-+*/%&|^!<>=]=|\S""")
 OPERATORS = frozenset("+ - * / % & | ^ ! ~ < > ++ -- << >> && || == != <= >= += -= *= /= %= &= |= ^= <<= >>=".split())

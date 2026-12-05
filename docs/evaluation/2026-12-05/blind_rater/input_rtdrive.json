@@ -1,0 +1,695 @@
+{
+ "task": "You label a code change in a C project with tags. A tag names a feature of the project. Choose the tags of the functionality whose behaviour the changed lines (those starting with + or -) can affect. Look at the changed lines; the unchanged lines around them are only context. Do not add a tag because its area is related, nearby or in the same file. Most changes need one to five tags. Judge by the code, not by its comments. Give each tag one of two strengths: 'main' = the changed lines change what this functionality does; 'slight' = it is only touched indirectly, because it uses or passes on what changed. Use only the tags of tag_list. Also decide 'no_functional_change': true only if the program behaves exactly as before. Each change is given twice: 'diff' (the filtered diff) and 'changed_functions' (the changed functions before and after; other changes as diff). 'no_code_left' = true means no code line changed after comments and cosmetic edits were removed. The area step: tags have a group; first decide which groups the change concerns (usually one or two), then pick tags from those groups plus the 'general' and 'platform' tags. You may do this in one step.",
+ "answer_format": {
+  "answer_file": "answers_<project>.json",
+  "answer": {
+   "<id>": {
+    "main": [
+     "tag",
+     "..."
+    ],
+    "slight": [
+     "tag",
+     "..."
+    ],
+    "no_functional_change": false
+   }
+  }
+ },
+ "tag_list": [
+  {
+   "name": "argument_validation",
+   "category": "general",
+   "group": "aspects",
+   "description": "rejecting bad arguments, NULL pointers or values out of range"
+  },
+  {
+   "name": "error_handling",
+   "category": "general",
+   "group": "aspects",
+   "description": "detecting, reporting and recovering from errors and faults"
+  },
+  {
+   "name": "boundaries_limits",
+   "category": "general",
+   "group": "aspects",
+   "description": "limits, clamping, saturation, overflow, smallest and largest values"
+  },
+  {
+   "name": "numeric_precision",
+   "category": "general",
+   "group": "aspects",
+   "description": "rounding, truncation, scaling and number formats"
+  },
+  {
+   "name": "data_transformation",
+   "category": "general",
+   "group": "aspects",
+   "description": "computing or converting a result from input data"
+  },
+  {
+   "name": "memory_buffers",
+   "category": "general",
+   "group": "aspects",
+   "description": "buffers, copying, allocation, ownership and freeing"
+  },
+  {
+   "name": "indexing_iteration",
+   "category": "general",
+   "group": "aspects",
+   "description": "loops, indexes, counts, order of elements and wrap-around"
+  },
+  {
+   "name": "state_lifecycle",
+   "category": "general",
+   "group": "aspects",
+   "description": "initialisation, reset, start, stop and changes of state"
+  },
+  {
+   "name": "timing",
+   "category": "general",
+   "group": "aspects",
+   "description": "periods, delays, timeouts and rates"
+  },
+  {
+   "name": "interrupts_callbacks",
+   "category": "general",
+   "group": "aspects",
+   "description": "interrupt service, status flags, callbacks and events"
+  },
+  {
+   "name": "concurrency_ordering",
+   "category": "general",
+   "group": "aspects",
+   "description": "shared data, locking and the order of accesses"
+  },
+  {
+   "name": "configuration_options",
+   "category": "general",
+   "group": "aspects",
+   "description": "settings, modes and options that change behaviour"
+  },
+  {
+   "name": "add_subtract",
+   "category": "area",
+   "group": "fixed_point_math",
+   "description": "q15_add, q15_sub, q31_add"
+  },
+  {
+   "name": "multiply",
+   "category": "area",
+   "group": "fixed_point_math",
+   "description": "q15_mul and q31_mul"
+  },
+  {
+   "name": "divide_sqrt",
+   "category": "area",
+   "group": "fixed_point_math",
+   "description": "q15_div and q15_sqrt"
+  },
+  {
+   "name": "sign_saturate_clamp",
+   "category": "area",
+   "group": "fixed_point_math",
+   "description": "negate, absolute value, saturation and clamping"
+  },
+  {
+   "name": "format_conversion",
+   "category": "area",
+   "group": "fixed_point_math",
+   "description": "q15_to_q31, q31_to_q15 and the Q15 constant macro"
+  },
+  {
+   "name": "sine_cosine",
+   "category": "area",
+   "group": "fixed_point_math",
+   "description": "q15_sin, q15_cos and table interpolation"
+  },
+  {
+   "name": "frame_transforms",
+   "category": "area",
+   "group": "motor_math",
+   "description": "clarke, park and their inverses"
+  },
+  {
+   "name": "space_vector_modulation",
+   "category": "area",
+   "group": "motor_math",
+   "description": "duty cycles and sector from a voltage vector"
+  },
+  {
+   "name": "voltage_vector_limit",
+   "category": "area",
+   "group": "motor_math",
+   "description": "svm_limit and clipping of a too long vector"
+  },
+  {
+   "name": "pi_control",
+   "category": "area",
+   "group": "controllers_and_filters",
+   "description": "pi_step with proportional and integral gain"
+  },
+  {
+   "name": "pi_limits_windup",
+   "category": "area",
+   "group": "controllers_and_filters",
+   "description": "pi_set_limits, output clamp and anti-windup"
+  },
+  {
+   "name": "setpoint_ramp",
+   "category": "area",
+   "group": "controllers_and_filters",
+   "description": "ramp_step limiting the rate of change"
+  },
+  {
+   "name": "moving_average",
+   "category": "area",
+   "group": "controllers_and_filters",
+   "description": "ma_step"
+  },
+  {
+   "name": "lowpass_filter",
+   "category": "area",
+   "group": "controllers_and_filters",
+   "description": "lp_step and its state precision"
+  },
+  {
+   "name": "biquad_filter",
+   "category": "area",
+   "group": "controllers_and_filters",
+   "description": "biquad_step"
+  },
+  {
+   "name": "register_access",
+   "category": "area",
+   "group": "interrupts_and_registers",
+   "description": "reg_read, reg_write, set, clear, modify, write-1-to-clear"
+  },
+  {
+   "name": "irq_enable_pending",
+   "category": "area",
+   "group": "interrupts_and_registers",
+   "description": "irq_register, enable, disable and pending flags"
+  },
+  {
+   "name": "irq_dispatch_priority",
+   "category": "area",
+   "group": "interrupts_and_registers",
+   "description": "irq_dispatch and priorities"
+  },
+  {
+   "name": "irq_locking",
+   "category": "area",
+   "group": "interrupts_and_registers",
+   "description": "irq_lock and irq_unlock with nesting"
+  },
+  {
+   "name": "gpio_direction_init",
+   "category": "area",
+   "group": "gpio",
+   "description": "gpio_pin_init and invalid pins"
+  },
+  {
+   "name": "gpio_read_write",
+   "category": "area",
+   "group": "gpio",
+   "description": "gpio_write, gpio_read and gpio_toggle"
+  },
+  {
+   "name": "gpio_edge_interrupt",
+   "category": "area",
+   "group": "gpio",
+   "description": "gpio_irq_attach on a rising edge"
+  },
+  {
+   "name": "timer_period",
+   "category": "area",
+   "group": "pit_timer",
+   "description": "period in ticks or microseconds"
+  },
+  {
+   "name": "timer_start_stop",
+   "category": "area",
+   "group": "pit_timer",
+   "description": "pit_start and pit_stop"
+  },
+  {
+   "name": "timer_interrupt",
+   "category": "area",
+   "group": "pit_timer",
+   "description": "timer flag, pit_isr and callback"
+  },
+  {
+   "name": "pwm_init_frequency",
+   "category": "area",
+   "group": "pwm",
+   "description": "pwm_init and the period"
+  },
+  {
+   "name": "pwm_start_stop_outputs",
+   "category": "area",
+   "group": "pwm",
+   "description": "start, stop and output enable"
+  },
+  {
+   "name": "pwm_duty_update",
+   "category": "area",
+   "group": "pwm",
+   "description": "duty cycles, three phases, buffered load, full scale"
+  },
+  {
+   "name": "pwm_timing_modes",
+   "category": "area",
+   "group": "pwm",
+   "description": "dead time and center aligned mode"
+  },
+  {
+   "name": "pwm_fault_input",
+   "category": "area",
+   "group": "pwm",
+   "description": "fault interrupt, callback and clearing"
+  },
+  {
+   "name": "pwm_reload_interrupt",
+   "category": "area",
+   "group": "pwm",
+   "description": "interrupt at every period"
+  },
+  {
+   "name": "adc_channels_conversion",
+   "category": "area",
+   "group": "adc",
+   "description": "channel selection, start, ready, read"
+  },
+  {
+   "name": "adc_hardware_trigger",
+   "category": "area",
+   "group": "adc",
+   "description": "hardware triggered conversion"
+  },
+  {
+   "name": "adc_interrupt_overrun",
+   "category": "area",
+   "group": "adc",
+   "description": "conversion interrupt, callback and lost results"
+  },
+  {
+   "name": "adc_averaging_calibration",
+   "category": "area",
+   "group": "adc",
+   "description": "result averaging and offset calibration"
+  },
+  {
+   "name": "dma_configuration",
+   "category": "area",
+   "group": "dma",
+   "description": "dma_config, argument checks, busy channel"
+  },
+  {
+   "name": "dma_copy_transfer",
+   "category": "area",
+   "group": "dma",
+   "description": "start, stop, memory copy"
+  },
+  {
+   "name": "dma_progress",
+   "category": "area",
+   "group": "dma",
+   "description": "done and remaining count"
+  },
+  {
+   "name": "dma_half_done_events",
+   "category": "area",
+   "group": "dma",
+   "description": "half and done interrupts and callback"
+  },
+  {
+   "name": "dma_error_event",
+   "category": "area",
+   "group": "dma",
+   "description": "error on a bad address"
+  },
+  {
+   "name": "dma_circular",
+   "category": "area",
+   "group": "dma",
+   "description": "transfers that start again"
+  },
+  {
+   "name": "sai_clock_format",
+   "category": "area",
+   "group": "sai_audio_output",
+   "description": "sample format and bit clock divider"
+  },
+  {
+   "name": "sai_transmit",
+   "category": "area",
+   "group": "sai_audio_output",
+   "description": "transmitter enable, sai_write and DMA request"
+  },
+  {
+   "name": "sai_streaming",
+   "category": "area",
+   "group": "sai_audio_output",
+   "description": "stream start and stop, prefill, refilling halves"
+  },
+  {
+   "name": "sai_stream_errors",
+   "category": "area",
+   "group": "sai_audio_output",
+   "description": "stopping the stream on a DMA error"
+  },
+  {
+   "name": "ring_buffer_put_get",
+   "category": "area",
+   "group": "audio_processing",
+   "description": "single samples in FIFO order"
+  },
+  {
+   "name": "ring_buffer_bulk",
+   "category": "area",
+   "group": "audio_processing",
+   "description": "writing and reading blocks with wrap-around"
+  },
+  {
+   "name": "ring_buffer_status",
+   "category": "area",
+   "group": "audio_processing",
+   "description": "init, count, space, full, peek and flush"
+  },
+  {
+   "name": "audio_gain",
+   "category": "area",
+   "group": "audio_processing",
+   "description": "audio_apply_gain"
+  },
+  {
+   "name": "audio_fade",
+   "category": "area",
+   "group": "audio_processing",
+   "description": "the fader"
+  },
+  {
+   "name": "audio_mix",
+   "category": "area",
+   "group": "audio_processing",
+   "description": "mixing two signals"
+  },
+  {
+   "name": "audio_render",
+   "category": "area",
+   "group": "audio_processing",
+   "description": "audio_pipeline_render and underrun"
+  },
+  {
+   "name": "audio_mute_equalizer",
+   "category": "area",
+   "group": "audio_processing",
+   "description": "mute and equalizer of the pipeline"
+  },
+  {
+   "name": "motor_start_stop",
+   "category": "area",
+   "group": "motor_control",
+   "description": "motor_init, start, stop and states"
+  },
+  {
+   "name": "motor_alignment",
+   "category": "area",
+   "group": "motor_control",
+   "description": "rotor alignment before running"
+  },
+  {
+   "name": "motor_current_loop",
+   "category": "area",
+   "group": "motor_control",
+   "description": "field oriented current loop"
+  },
+  {
+   "name": "motor_interrupt_wiring",
+   "category": "area",
+   "group": "motor_control",
+   "description": "motor_attach and the loop run from the ADC interrupt"
+  },
+  {
+   "name": "motor_speed_loop",
+   "category": "area",
+   "group": "motor_control",
+   "description": "speed set point and speed loop"
+  },
+  {
+   "name": "motor_speed_measurement",
+   "category": "area",
+   "group": "motor_control",
+   "description": "speed from the position counter"
+  },
+  {
+   "name": "motor_overcurrent",
+   "category": "area",
+   "group": "motor_control",
+   "description": "software over-current trip"
+  },
+  {
+   "name": "motor_fault_handling",
+   "category": "area",
+   "group": "motor_control",
+   "description": "faults, outputs off, clearing and restart"
+  },
+  {
+   "name": "numeric_types",
+   "category": "object",
+   "group": "fixed_point_math",
+   "description": "fixed-point, angle and vector types"
+  },
+  {
+   "name": "state_structs",
+   "category": "object",
+   "group": "controllers_and_filters",
+   "description": "structs that hold the state of a controller, filter, buffer or module"
+  },
+  {
+   "name": "register_definitions",
+   "category": "object",
+   "group": "interrupts_and_registers",
+   "description": "register layouts, bit masks and interrupt numbers"
+  },
+  {
+   "name": "configuration_structs",
+   "category": "object",
+   "group": "dma",
+   "description": "structs and enumerations that configure a driver"
+  },
+  {
+   "name": "sample_buffers",
+   "category": "object",
+   "group": "audio_processing",
+   "description": "audio sample buffers and blocks"
+  },
+  {
+   "name": "cpu_interrupt_controller",
+   "category": "platform",
+   "group": "platform",
+   "description": "the interrupt controller of the processor"
+  },
+  {
+   "name": "memory_mapped_registers",
+   "category": "platform",
+   "group": "platform",
+   "description": "hardware registers reached through memory"
+  },
+  {
+   "name": "gpio_hardware",
+   "category": "platform",
+   "group": "platform",
+   "description": "the pin port peripheral"
+  },
+  {
+   "name": "timer_hardware",
+   "category": "platform",
+   "group": "platform",
+   "description": "the periodic interrupt timer peripheral"
+  },
+  {
+   "name": "pwm_hardware",
+   "category": "platform",
+   "group": "platform",
+   "description": "the PWM peripheral and the power stage it drives"
+  },
+  {
+   "name": "adc_hardware",
+   "category": "platform",
+   "group": "platform",
+   "description": "the analog to digital converter"
+  },
+  {
+   "name": "dma_hardware",
+   "category": "platform",
+   "group": "platform",
+   "description": "the DMA controller"
+  },
+  {
+   "name": "serial_audio_hardware",
+   "category": "platform",
+   "group": "platform",
+   "description": "the serial audio interface and codec"
+  },
+  {
+   "name": "peripheral_clocks",
+   "category": "platform",
+   "group": "platform",
+   "description": "clock frequencies and dividers"
+  }
+ ],
+ "changes": {
+  "c00": {
+   "diff": "",
+   "changed_functions": "=== function svm_duties in src/math/svm.c\n--- before\nvoid svm_duties(const ab_frame_t *v, duty3_t *out)\n{\n    abc_frame_t p;\n    int32_t max;\n    int32_t min;\n    int32_t offset;\n\n    inv_clarke(v, &p);\n    max = (p.a > p.b) ? p.a : p.b;\n    min = (p.a > p.b) ? p.b : p.a;\n    max = (p.c > max) ? p.c : max;\n    min = (p.c < min) ? p.c : min;\n\n    /* centre the three phases (min-max injection) */\n    offset = -(max + min) / 2;\n    out->a = q15_sat(DUTY_HALF + p.a + offset);\n    out->b = q15_sat(DUTY_HALF + p.b + offset);\n    out->c = q15_sat(DUTY_HALF + p.c + offset);\n    out->a = (q15_clamp(out->a, 0, Q15_MAX));\n    out->b = q15_clamp(out->b, 0, Q15_MAX);\n    out->c = q15_clamp(out->c, 0, Q15_MAX);\n}\n--- after\nvoid svm_duties(const ab_frame_t *v, duty3_t *out)\n{\n    abc_frame_t p;\n    int32_t max;\n    int32_t min;\n    int32_t offset;\n\n    inv_clarke(v, &p);\n    max = (p.a > p.b) ? p.a : p.b;\n    min = (p.a > p.b) ? p.b : p.a;\n    max = (p.c > max) ? p.c : max;\n    min = (p.c < min) ? p.c : min;\n\n    /* centre the three phases (min-max injection) */\n    offset = -(max + min) / 2;\n    out->a = q15_sat(DUTY_HALF + p.a + offset);\n    out->b = q15_sat(DUTY_HALF + p.b + offset);\n    out->c = q15_sat(DUTY_HALF + p.c + offset);\n    out->a = (q15_clamp(out->a, 0, Q15_MAX));\n    out->b = q15_clamp(out->b, 0, Q15_MAX);\n    out->c = (q15_clamp(out->c, 0, Q15_MAX));\n}\n\n",
+   "no_code_left": true
+  },
+  "c01": {
+   "diff": "",
+   "changed_functions": "=== function audio_pipeline_render in src/audio/audio.c\n--- before\nvoid audio_pipeline_render(audio_pipeline_t *p, int16_t *out, uint32_t n)\n{\n    uint32_t got = rb_read(p->input, out, n);\n    uint32_t i;\n\n    if ((got < n)) {\n        p->underruns++;\n        for (i = got; i < n; i++) {\n            out[i] = 0;\n        }\n    }\n    for (i = 0; i < n; i++) {\n        out[i] = (biquad_step(&p->eq, out[i]));\n    }\n    audio_fader_process(&p->fader, out, n);\n}\n--- after\nvoid audio_pipeline_render(audio_pipeline_t *p, int16_t *out, uint32_t n)\n{\n    uint32_t got = rb_read(p->input, out, n);\n    uint32_t i;\n\n    if ((got < n)) {\n        p->underruns++;\n        for (i = got; i < n; i++) {\n            out[i] = 0;\n        }\n    }\n    for (i = 0; i < n; i++) {\n        out[i] = biquad_step(&p->eq, out[i]);\n    }\n    audio_fader_process(&p->fader, out, n);\n}\n\n=== function biquad_step in src/math/filter.c\n--- before\nq15_t biquad_step(biquad_t *f, q15_t x)\n{\n    int64_t acc = (int64_t)f->b0 * x\n                + (int64_t)f->b1 * f->x1\n                + (int64_t)f->b2 * f->x2\n                - (int64_t)f->a1 * f->y1\n                - (int64_t)f->a2 * f->y2;\n    q15_t y = q15_sat((int32_t)(acc >> 14));\n\n    f->x2 = (f->x1);\n    f->x1 = x;\n    f->y2 = (f->y1);\n    f->y1 = y;\n    return y;\n}\n--- after\nq15_t biquad_step(biquad_t *f, q15_t x)\n{\n    int64_t acc = (int64_t)f->b0 * x\n                + (int64_t)f->b1 * f->x1\n                + (int64_t)f->b2 * f->x2\n                - (int64_t)f->a1 * f->y1\n                - (int64_t)f->a2 * f->y2;\n    q15_t y = q15_sat((int32_t)(acc >> 14));\n\n    f->x2 = (f->x1);\n    f->x1 = x;\n    f->y2 = (f->y1);\n    f->y1 = y;\n    return (y);\n}\n\n=== function clarke in src/math/transform.c\n--- before\nvoid clarke(q15_t a, q15_t b, ab_frame_t *out)\n{\n    out->alpha = a;\n    out->beta = q15_sat((((int32_t)a + 2 * (int32_t)b) * ONE_BY_SQRT3) >> 15);\n}\n--- after\nvoid clarke(q15_t a, q15_t b, ab_frame_t *out)\n{\n    out->alpha = a;\n    out->beta = (q15_sat((((int32_t)a + 2 * (int32_t)b) * ONE_BY_SQRT3) >> 15));\n}\n\n",
+   "no_code_left": true
+  },
+  "c02": {
+   "diff": "=== modified: src/math/fixmath.c\ndiff --git a/src/math/fixmath.c b/src/math/fixmath.c\nindex 10f8f5c..ee9d1ab 100644\n--- a/src/math/fixmath.c\n+++ b/src/math/fixmath.c\n@@ -99,7 +99,7 @@ q15_t q15_sqrt(q15_t a)\n     }\n     while (bit != 0) {\n         if (x >= res + bit) {\n-            x -= res + bit;\n+            x += res + bit;\n             res = (res >> 1) + bit;\n         } else {\n             res >>= 1;\n\n",
+   "changed_functions": "=== function irq_is_pending in src/hal/irq.c\n--- before\nbool irq_is_pending(irqn_t n)\n{\n    return s_pending[n];\n}\n--- after\nbool irq_is_pending(irqn_t n)\n{\n    return (s_pending[n]);\n}\n\n=== function pit_set_period_ticks in src/drivers/pit.c\n--- before\nrtd_status_t pit_set_period_ticks(uint32_t ch, uint32_t ticks)\n{\n    if ((ch >= PIT_CHANNELS || ticks == 0u)) {\n        return RTD_ERR_ARG;\n    }\n    /* the channel counts LDVAL..0, that is LDVAL + 1 ticks */\n    reg_write(&PIT0->CH[ch].LDVAL, ticks - 1u);\n    reg_write(&PIT0->CH[ch].CVAL, ticks - 1u);\n    return (RTD_OK);\n}\n--- after\nrtd_status_t pit_set_period_ticks(uint32_t ch, uint32_t ticks)\n{\n    if (ch >= PIT_CHANNELS || ticks == 0u) {\n        return RTD_ERR_ARG;\n    }\n    /* the channel counts LDVAL..0, that is LDVAL + 1 ticks */\n    reg_write(&PIT0->CH[ch].LDVAL, ticks - 1u);\n    reg_write(&PIT0->CH[ch].CVAL, ticks - 1u);\n    return (RTD_OK);\n}\n\n=== function q15_sqrt in src/math/fixmath.c\n--- before\nq15_t q15_sqrt(q15_t a)\n{\n    uint32_t x;\n    uint32_t res = 0;\n    uint32_t bit = 1u << 30;\n\n    if (a <= 0) {\n        return 0;\n    }\n    x = (uint32_t)a << 15;\n    while (bit > x) {\n        bit >>= 2;\n    }\n    while (bit != 0) {\n        if (x >= res + bit) {\n            x -= res + bit;\n            res = (res >> 1) + bit;\n        } else {\n            res >>= 1;\n        }\n        bit >>= 2;\n    }\n    return (q15_t)res;\n}\n--- after\nq15_t q15_sqrt(q15_t a)\n{\n    uint32_t x;\n    uint32_t res = 0;\n    uint32_t bit = 1u << 30;\n\n    if (a <= 0) {\n        return 0;\n    }\n    x = (uint32_t)a << 15;\n    while (bit > x) {\n        bit >>= 2;\n    }\n    while (bit != 0) {\n        if (x >= res + bit) {\n            x += res + bit;\n            res = (res >> 1) + bit;\n        } else {\n            res >>= 1;\n        }\n        bit >>= 2;\n    }\n    return (q15_t)res;\n}\n\n",
+   "no_code_left": false
+  },
+  "c03": {
+   "diff": "=== modified: src/drivers/pwm.c\ndiff --git a/src/drivers/pwm.c b/src/drivers/pwm.c\nindex f219000..0085812 100644\n--- a/src/drivers/pwm.c\n+++ b/src/drivers/pwm.c\n@@ -99,7 +99,7 @@ void pwm_set_fault_callback(pwm_callback_t cb)\n void pwm_fault_isr(void)\n {\n     /* outputs off first, then tell the application */\n-    pwm_output_enable(false);\n+    ;\n     reg_clear_bits(&PWM0->FCTRL, PWM_FCTRL_IE);\n     if (s_fault_cb != NULL) {\n         s_fault_cb();\n\n",
+   "changed_functions": "=== function pwm_fault_isr in src/drivers/pwm.c\n--- before\nvoid pwm_fault_isr(void)\n{\n    /* outputs off first, then tell the application */\n    pwm_output_enable(false);\n    reg_clear_bits(&PWM0->FCTRL, PWM_FCTRL_IE);\n    if (s_fault_cb != NULL) {\n        s_fault_cb();\n    }\n}\n--- after\nvoid pwm_fault_isr(void)\n{\n    /* outputs off first, then tell the application */\n    ;\n    reg_clear_bits(&PWM0->FCTRL, PWM_FCTRL_IE);\n    if (s_fault_cb != NULL) {\n        s_fault_cb();\n    }\n}\n\n=== function pwm_init in src/drivers/pwm.c\n--- before\nrtd_status_t pwm_init(uint32_t clock_hz, uint32_t pwm_hz)\n{\n    uint32_t mod;\n\n    if ((pwm_hz == 0u || clock_hz / pwm_hz < 2u)) {\n        return RTD_ERR_ARG;\n    }\n    mod = (clock_hz / pwm_hz);\n    if ((mod > 0xFFFFu)) {\n        return RTD_ERR_RANGE;\n    }\n    reg_write(&PWM0->CTRL, 0);\n    reg_write(&PWM0->OUTEN, 0);\n    reg_write(&PWM0->MOD, mod);\n    return RTD_OK;\n}\n--- after\nrtd_status_t pwm_init(uint32_t clock_hz, uint32_t pwm_hz)\n{\n    uint32_t mod;\n\n    if ((pwm_hz == 0u || clock_hz / pwm_hz < 2u)) {\n        return RTD_ERR_ARG;\n    }\n    mod = (clock_hz / pwm_hz);\n    if ((mod > 0xFFFFu)) {\n        return RTD_ERR_RANGE;\n    }\n    reg_write(&PWM0->CTRL, 0);\n    reg_write(&PWM0->OUTEN, 0);\n    reg_write(&PWM0->MOD, mod);\n    return (RTD_OK);\n}\n\n=== function pwm_set_duty in src/drivers/pwm.c\n--- before\nrtd_status_t pwm_set_duty(uint32_t phase, q15_t duty)\n{\n    if (phase >= 3u) {\n        return (RTD_ERR_ARG);\n    }\n    reg_write(&PWM0->VAL[phase], duty_to_ticks(duty));\n    reg_set_bits(&PWM0->MCTRL, PWM_MCTRL_LDOK);\n    return (RTD_OK);\n}\n--- after\nrtd_status_t pwm_set_duty(uint32_t phase, q15_t duty)\n{\n    if (phase >= 3u) {\n        return RTD_ERR_ARG;\n    }\n    reg_write(&PWM0->VAL[phase], duty_to_ticks(duty));\n    reg_set_bits(&PWM0->MCTRL, PWM_MCTRL_LDOK);\n    return (RTD_OK);\n}\n\n",
+   "no_code_left": false
+  },
+  "c04": {
+   "diff": "=== modified: src/audio/audio.c\ndiff --git a/src/audio/audio.c b/src/audio/audio.c\nindex 29ffcee..ebf69f4 100644\n--- a/src/audio/audio.c\n+++ b/src/audio/audio.c\n@@ -56,7 +56,7 @@ void audio_pipeline_init(audio_pipeline_t *p, ringbuf_t *input)\n {\n     p->input = input;\n     p->underruns = 0;\n-    biquad_init(&p->eq, 16384, 0, 0, 1, 0);\n+    biquad_init(&p->eq, 16384, 0, 0, 0, 0);\n     audio_fader_init(&p->fader, AUDIO_GAIN_UNITY, 512);\n }\n \n\n=== modified: src/hal/irq.c\ndiff --git a/src/hal/irq.c b/src/hal/irq.c\nindex c9d3f10..57d69ed 100644\n--- a/src/hal/irq.c\n+++ b/src/hal/irq.c\n@@ -68,11 +68,11 @@ uint32_t irq_dispatch(void)\n     uint32_t ran = 0;\n     int n;\n \n         return 0;\n     }\n     /* bounded, so a handler that never clears its flag cannot hang the host */\n-    while (ran < 64u && (n = next_irq()) >= 0) {\n+    while (ran < 64u && (n = next_irq()) >= 1) {\n         s_pending[n] = false;\n         s_handler[n]();\n         ran++;\n\n",
+   "changed_functions": "=== function adc_calibrate in src/drivers/adc.c\n--- before\nrtd_status_t adc_calibrate(uint32_t ch, uint16_t reference)\n{\n    uint32_t tries = 100;\n    uint16_t raw;\n\n    if ((ch >= ADC_CHANNELS)) {\n        return RTD_ERR_ARG;\n    }\n    reg_write(&ADC0->OFS[ch], 0);\n    adc_start();\n    while (!adc_ready(ch) && tries > 0u) {\n        tries--;\n    }\n    if ((tries == 0u)) {\n        return RTD_ERR_BUSY;\n    }\n    raw = adc_read(ch);\n    if (raw < reference) {\n        return RTD_ERR_RANGE;\n    }\n    reg_write(&ADC0->OFS[ch], (uint32_t)(raw - reference));\n    return RTD_OK;\n}\n--- after\nrtd_status_t adc_calibrate(uint32_t ch, uint16_t reference)\n{\n    uint32_t tries = 100;\n    uint16_t raw;\n\n    if ((ch >= ADC_CHANNELS)) {\n        return RTD_ERR_ARG;\n    }\n    reg_write(&ADC0->OFS[ch], 0);\n    adc_start();\n    while (!adc_ready(ch) && tries > 0u) {\n        tries--;\n    }\n    if ((tries == 0u)) {\n        return (RTD_ERR_BUSY);\n    }\n    raw = adc_read(ch);\n    if (raw < reference) {\n        return RTD_ERR_RANGE;\n    }\n    reg_write(&ADC0->OFS[ch], (uint32_t)(raw - reference));\n    return RTD_OK;\n}\n\n=== function audio_pipeline_init in src/audio/audio.c\n--- before\nvoid audio_pipeline_init(audio_pipeline_t *p, ringbuf_t *input)\n{\n    p->input = input;\n    p->underruns = 0;\n    biquad_init(&p->eq, 16384, 0, 0, 1, 0);\n    audio_fader_init(&p->fader, AUDIO_GAIN_UNITY, 512);\n}\n--- after\nvoid audio_pipeline_init(audio_pipeline_t *p, ringbuf_t *input)\n{\n    p->input = input;\n    p->underruns = 0;\n    biquad_init(&p->eq, 16384, 0, 0, 0, 0);\n    audio_fader_init(&p->fader, AUDIO_GAIN_UNITY, 512);\n}\n\n=== function gpio_pin_init in src/drivers/gpio.c\n--- before\nrtd_status_t gpio_pin_init(uint32_t pin, gpio_dir_t dir)\n{\n    if (pin >= 32u) {\n        return RTD_ERR_ARG;\n    }\n    if (dir == GPIO_OUTPUT) {\n        reg_set_bits(&GPIO0->PDDR, BIT(pin));\n    } else {\n        reg_clear_bits(&GPIO0->PDDR, BIT(pin));\n    }\n    return (RTD_OK);\n}\n--- after\nrtd_status_t gpio_pin_init(uint32_t pin, gpio_dir_t dir)\n{\n    if ((pin >= 32u)) {\n        return RTD_ERR_ARG;\n    }\n    if (dir == GPIO_OUTPUT) {\n        reg_set_bits(&GPIO0->PDDR, BIT(pin));\n    } else {\n        reg_clear_bits(&GPIO0->PDDR, BIT(pin));\n    }\n    return (RTD_OK);\n}\n\n=== function irq_dispatch in src/hal/irq.c\n--- before\nuint32_t irq_dispatch(void)\n{\n    uint32_t ran = 0;\n    int n;\n\n    if ((s_locked != 0u)) {\n        return 0;\n    }\n    /* bounded, so a handler that never clears its flag cannot hang the host */\n    while (ran < 64u && (n = next_irq()) >= 0) {\n        s_pending[n] = false;\n        s_handler[n]();\n        ran++;\n    }\n    return ran;\n}\n--- after\nuint32_t irq_dispatch(void)\n{\n    uint32_t ran = 0;\n    int n;\n\n    if (s_locked != 0u) {\n        return 0;\n    }\n    /* bounded, so a handler that never clears its flag cannot hang the host */\n    while (ran < 64u && (n = next_irq()) >= 1) {\n        s_pending[n] = false;\n        s_handler[n]();\n        ran++;\n    }\n    return ran;\n}\n\n",
+   "no_code_left": false
+  },
+  "c05": {
+   "diff": "",
+   "changed_functions": "=== function sai_set_format in src/drivers/sai.c\n--- before\nrtd_status_t sai_set_format(uint32_t mclk_hz, uint32_t sample_rate,\n                            uint32_t bits, uint32_t channels)\n{\n    uint32_t bclk;\n    uint32_t ratio;\n\n    if ((sample_rate == 0u || channels == 0u || (bits != 16u && bits != 32u))) {\n        return (RTD_ERR_ARG);\n    }\n    bclk = (sample_rate * bits * channels);\n    /* nearest divider gives the smallest sample rate error */\n    ratio = (mclk_hz + bclk) / (2u * bclk);\n    if (ratio == 0u || ratio > 256u) {\n        return RTD_ERR_RANGE;\n    }\n    reg_write(&SAI0->TCR_DIV, ratio - 1u);\n    return RTD_OK;\n}\n--- after\nrtd_status_t sai_set_format(uint32_t mclk_hz, uint32_t sample_rate,\n                            uint32_t bits, uint32_t channels)\n{\n    uint32_t bclk;\n    uint32_t ratio;\n\n    if ((sample_rate == 0u || channels == 0u || (bits != 16u && bits != 32u))) {\n        return RTD_ERR_ARG;\n    }\n    bclk = (sample_rate * bits * channels);\n    /* nearest divider gives the smallest sample rate error */\n    ratio = (mclk_hz + bclk) / (2u * bclk);\n    if (ratio == 0u || ratio > 256u) {\n        return RTD_ERR_RANGE;\n    }\n    reg_write(&SAI0->TCR_DIV, ratio - 1u);\n    return RTD_OK;\n}\n\n",
+   "no_code_left": true
+  },
+  "c06": {
+   "diff": "=== modified: src/math/svm.c\ndiff --git a/src/math/svm.c b/src/math/svm.c\nindex 383937d..9f5d9fb 100644\n--- a/src/math/svm.c\n+++ b/src/math/svm.c\n@@ -48,6 +48,6 @@ void svm_limit(ab_frame_t *v, q15_t max_len)\n         return;\n     }\n     k = q15_div(max_len, len);\n-    ;\n+    v->alpha = q15_mul(v->alpha, k);\n     v->beta = q15_mul(v->beta, k);\n }\n\n",
+   "changed_functions": "=== function rb_init in src/audio/ringbuf.c\n--- before\nrtd_status_t rb_init(ringbuf_t *rb, int16_t *storage, uint32_t size)\n{\n    if (storage == NULL || size == 0u || (size & (size - 1u)) != 0u) {\n        return RTD_ERR_ARG;\n    }\n    rb->data = storage;\n    rb->size = size;\n    rb->head = 0;\n    rb->tail = 0;\n    return RTD_OK;\n}\n--- after\nrtd_status_t rb_init(ringbuf_t *rb, int16_t *storage, uint32_t size)\n{\n    if (storage == NULL || size == 0u || (size & (size - 1u)) != 0u) {\n        return (RTD_ERR_ARG);\n    }\n    rb->data = storage;\n    rb->size = size;\n    rb->head = 0;\n    rb->tail = 0;\n    return RTD_OK;\n}\n\n=== function svm_limit in src/math/svm.c\n--- before\nvoid svm_limit(ab_frame_t *v, q15_t max_len)\n{\n    int32_t sq = ((int32_t)v->alpha * v->alpha + (int32_t)v->beta * v->beta) >> 15;\n    q15_t len = q15_sqrt(q15_sat(sq));\n    q15_t k;\n\n    if (len <= max_len) {\n        return;\n    }\n    k = q15_div(max_len, len);\n    ;\n    v->beta = q15_mul(v->beta, k);\n}\n--- after\nvoid svm_limit(ab_frame_t *v, q15_t max_len)\n{\n    int32_t sq = ((int32_t)v->alpha * v->alpha + (int32_t)v->beta * v->beta) >> 15;\n    q15_t len = q15_sqrt(q15_sat(sq));\n    q15_t k;\n\n    if (len <= max_len) {\n        return;\n    }\n    k = q15_div(max_len, len);\n    v->alpha = q15_mul(v->alpha, k);\n    v->beta = q15_mul(v->beta, k);\n}\n\n",
+   "no_code_left": false
+  },
+  "c07": {
+   "diff": "",
+   "changed_functions": "=== function gpio_pin_init in src/drivers/gpio.c\n--- before\nrtd_status_t gpio_pin_init(uint32_t pin, gpio_dir_t dir)\n{\n    if ((pin >= 32u)) {\n        return RTD_ERR_ARG;\n    }\n    if (dir == GPIO_OUTPUT) {\n        reg_set_bits(&GPIO0->PDDR, BIT(pin));\n    } else {\n        reg_clear_bits(&GPIO0->PDDR, BIT(pin));\n    }\n    return (RTD_OK);\n}\n--- after\nrtd_status_t gpio_pin_init(uint32_t pin, gpio_dir_t dir)\n{\n    if ((pin >= 32u)) {\n        return RTD_ERR_ARG;\n    }\n    if (dir == GPIO_OUTPUT) {\n        reg_set_bits(&GPIO0->PDDR, BIT(pin));\n    } else {\n        reg_clear_bits(&GPIO0->PDDR, BIT(pin));\n    }\n    return RTD_OK;\n}\n\n=== function irq_dispatch in src/hal/irq.c\n--- before\nuint32_t irq_dispatch(void)\n{\n    uint32_t ran = 0;\n    int n;\n\n    if ((s_locked != 0u)) {\n        return (0);\n    }\n    /* bounded, so a handler that never clears its flag cannot hang the host */\n    while (ran < 64u && (n = next_irq()) >= 0) {\n        s_pending[n] = false;\n        s_handler[n]();\n        ran++;\n    }\n    return ran;\n}\n--- after\nuint32_t irq_dispatch(void)\n{\n    uint32_t ran = 0;\n    int n;\n\n    if (s_locked != 0u) {\n        return (0);\n    }\n    /* bounded, so a handler that never clears its flag cannot hang the host */\n    while (ran < 64u && (n = next_irq()) >= 0) {\n        s_pending[n] = false;\n        s_handler[n]();\n        ran++;\n    }\n    return ran;\n}\n\n=== function pwm_init in src/drivers/pwm.c\n--- before\nrtd_status_t pwm_init(uint32_t clock_hz, uint32_t pwm_hz)\n{\n    uint32_t mod;\n\n    if (pwm_hz == 0u || clock_hz / pwm_hz < 2u) {\n        return RTD_ERR_ARG;\n    }\n    mod = clock_hz / pwm_hz;\n    if ((mod > 0xFFFFu)) {\n        return (RTD_ERR_RANGE);\n    }\n    reg_write(&PWM0->CTRL, 0);\n    reg_write(&PWM0->OUTEN, 0);\n    reg_write(&PWM0->MOD, mod);\n    return RTD_OK;\n}\n--- after\nrtd_status_t pwm_init(uint32_t clock_hz, uint32_t pwm_hz)\n{\n    uint32_t mod;\n\n    if (pwm_hz == 0u || clock_hz / pwm_hz < 2u) {\n        return RTD_ERR_ARG;\n    }\n    mod = clock_hz / pwm_hz;\n    if (mod > 0xFFFFu) {\n        return (RTD_ERR_RANGE);\n    }\n    reg_write(&PWM0->CTRL, 0);\n    reg_write(&PWM0->OUTEN, 0);\n    reg_write(&PWM0->MOD, mod);\n    return RTD_OK;\n}\n\n",
+   "no_code_left": true
+  },
+  "c08": {
+   "diff": "",
+   "changed_functions": "=== function q15_sin in src/math/trig.c\n--- before\nq15_t q15_sin(angle_t a)\n{\n    uint32_t quadrant = a >> 14;\n    uint32_t x = a & 0x3FFFu;\n    q15_t v;\n\n    /* mirror odd quadrants; 0x4000 itself is a valid table position */\n    if ((quadrant & 1u) != 0u) {\n        x = 0x4000u - x;\n    }\n    v = quarter_sine(x);\n    return (quadrant >= 2u) ? (q15_t)-v : v;\n}\n--- after\nq15_t q15_sin(angle_t a)\n{\n    uint32_t quadrant = a >> 14;\n    uint32_t x = a & 0x3FFFu;\n    q15_t v;\n\n    /* mirror odd quadrants; 0x4000 itself is a valid table position */\n    if ((quadrant & 1u) != 0u) {\n        x = (0x4000u - x);\n    }\n    v = quarter_sine(x);\n    return (quadrant >= 2u) ? (q15_t)-v : v;\n}\n\n",
+   "no_code_left": true
+  },
+  "c09": {
+   "diff": "=== modified: src/math/fixmath.c\ndiff --git a/src/math/fixmath.c b/src/math/fixmath.c\nindex 14f65f5..4d2b474 100644\n--- a/src/math/fixmath.c\n+++ b/src/math/fixmath.c\n@@ -91,7 +91,7 @@ q15_t q15_sqrt(q15_t a)\n     uint32_t bit = 1u << 30;\n \n     if (a <= 0) {\n-        return 1;\n+        return 0;\n     }\n     x = (uint32_t)a << 15;\n     while (bit > x) {\n\n",
+   "changed_functions": "=== function park in src/math/transform.c\n--- before\nvoid park(const ab_frame_t *in, angle_t theta, dq_frame_t *out)\n{\n    int32_t s = q15_sin(theta);\n    int32_t c = q15_cos(theta);\n\n    out->d = (q15_sat((in->alpha * c + in->beta * s + 0x4000) >> 15));\n    out->q = q15_sat((in->beta * c - in->alpha * s + 0x4000) >> 15);\n}\n--- after\nvoid park(const ab_frame_t *in, angle_t theta, dq_frame_t *out)\n{\n    int32_t s = q15_sin(theta);\n    int32_t c = q15_cos(theta);\n\n    out->d = q15_sat((in->alpha * c + in->beta * s + 0x4000) >> 15);\n    out->q = q15_sat((in->beta * c - in->alpha * s + 0x4000) >> 15);\n}\n\n=== function q15_sqrt in src/math/fixmath.c\n--- before\nq15_t q15_sqrt(q15_t a)\n{\n    uint32_t x;\n    uint32_t res = 0;\n    uint32_t bit = 1u << 30;\n\n    if (a <= 0) {\n        return 1;\n    }\n    x = (uint32_t)a << 15;\n    while (bit > x) {\n        bit >>= 2;\n    }\n    while (bit != 0) {\n        if (x >= res + bit) {\n            x -= res + bit;\n            res = (res >> 1) + bit;\n        } else {\n            res >>= 1;\n        }\n        bit >>= 2;\n    }\n    return (q15_t)res;\n}\n--- after\nq15_t q15_sqrt(q15_t a)\n{\n    uint32_t x;\n    uint32_t res = 0;\n    uint32_t bit = 1u << 30;\n\n    if (a <= 0) {\n        return 0;\n    }\n    x = (uint32_t)a << 15;\n    while (bit > x) {\n        bit >>= 2;\n    }\n    while (bit != 0) {\n        if (x >= res + bit) {\n            x -= res + bit;\n            res = (res >> 1) + bit;\n        } else {\n            res >>= 1;\n        }\n        bit >>= 2;\n    }\n    return (q15_t)res;\n}\n\n",
+   "no_code_left": false
+  },
+  "c10": {
+   "diff": "",
+   "changed_functions": "",
+   "no_code_left": true
+  },
+  "c11": {
+   "diff": "=== modified: src/drivers/dma.c\ndiff --git a/src/drivers/dma.c b/src/drivers/dma.c\nindex bd24e75..6f4c49a 100644\n--- a/src/drivers/dma.c\n+++ b/src/drivers/dma.c\n@@ -83,7 +83,7 @@ void dma_set_callback(uint32_t ch, dma_callback_t cb)\n     s_callback[ch] = cb;\n     reg_set_bits(&DMA0->TCD[ch].CSR, DMA_CSR_INTMAJOR);\n     reg_set_bits(&DMA0->TCD[ch].CSR, DMA_CSR_INTHALF);\n-    irq_register(n, (ch == 0u) ? dma0_isr : dma1_isr);\n+    irq_register(n, (ch != 0u) ? dma0_isr : dma1_isr);\n     irq_enable(n);\n }\n \n\n",
+   "changed_functions": "=== function dma_set_callback in src/drivers/dma.c\n--- before\nvoid dma_set_callback(uint32_t ch, dma_callback_t cb)\n{\n    irqn_t n = (irqn_t)(IRQ_DMA0 + ch);\n\n    s_callback[ch] = cb;\n    reg_set_bits(&DMA0->TCD[ch].CSR, DMA_CSR_INTMAJOR);\n    reg_set_bits(&DMA0->TCD[ch].CSR, DMA_CSR_INTHALF);\n    irq_register(n, (ch == 0u) ? dma0_isr : dma1_isr);\n    irq_enable(n);\n}\n--- after\nvoid dma_set_callback(uint32_t ch, dma_callback_t cb)\n{\n    irqn_t n = (irqn_t)(IRQ_DMA0 + ch);\n\n    s_callback[ch] = cb;\n    reg_set_bits(&DMA0->TCD[ch].CSR, DMA_CSR_INTMAJOR);\n    reg_set_bits(&DMA0->TCD[ch].CSR, DMA_CSR_INTHALF);\n    irq_register(n, (ch != 0u) ? dma0_isr : dma1_isr);\n    irq_enable(n);\n}\n\n=== function svm_duties in src/math/svm.c\n--- before\nvoid svm_duties(const ab_frame_t *v, duty3_t *out)\n{\n    abc_frame_t p;\n    int32_t max;\n    int32_t min;\n    int32_t offset;\n\n    inv_clarke(v, &p);\n    max = (p.a > p.b) ? p.a : p.b;\n    min = (p.a > p.b) ? p.b : p.a;\n    max = (p.c > max) ? p.c : max;\n    min = (p.c < min) ? p.c : min;\n\n    /* centre the three phases (min-max injection) */\n    offset = (-(max + min) / 2);\n    out->a = (q15_sat(DUTY_HALF + p.a + offset));\n    out->b = q15_sat(DUTY_HALF + p.b + offset);\n    out->c = q15_sat(DUTY_HALF + p.c + offset);\n    out->a = (q15_clamp(out->a, 0, Q15_MAX));\n    out->b = q15_clamp(out->b, 0, Q15_MAX);\n    out->c = q15_clamp(out->c, 0, Q15_MAX);\n}\n--- after\nvoid svm_duties(const ab_frame_t *v, duty3_t *out)\n{\n    abc_frame_t p;\n    int32_t max;\n    int32_t min;\n    int32_t offset;\n\n    inv_clarke(v, &p);\n    max = (p.a > p.b) ? p.a : p.b;\n    min = (p.a > p.b) ? p.b : p.a;\n    max = (p.c > max) ? p.c : max;\n    min = (p.c < min) ? p.c : min;\n\n    /* centre the three phases (min-max injection) */\n    offset = -(max + min) / 2;\n    out->a = (q15_sat(DUTY_HALF + p.a + offset));\n    out->b = q15_sat(DUTY_HALF + p.b + offset);\n    out->c = q15_sat(DUTY_HALF + p.c + offset);\n    out->a = (q15_clamp(out->a, 0, Q15_MAX));\n    out->b = q15_clamp(out->b, 0, Q15_MAX);\n    out->c = q15_clamp(out->c, 0, Q15_MAX);\n}\n\n",
+   "no_code_left": false
+  },
+  "c12": {
+   "diff": "=== modified: src/math/trig.c\ndiff --git a/src/math/trig.c b/src/math/trig.c\nindex ac51694..876a0f6 100644\n--- a/src/math/trig.c\n+++ b/src/math/trig.c\n@@ -32,7 +32,7 @@ q15_t q15_sin(angle_t a)\n     q15_t v;\n \n     /* mirror odd quadrants; 0x4000 itself is a valid table position */\n-    if ((quadrant & 0u) != 0u) {\n+    if ((quadrant & 1u) != 0u) {\n         x = 0x4000u - x;\n     }\n     v = quarter_sine(x);\n\n",
+   "changed_functions": "=== function park in src/math/transform.c\n--- before\nvoid park(const ab_frame_t *in, angle_t theta, dq_frame_t *out)\n{\n    int32_t s = q15_sin(theta);\n    int32_t c = q15_cos(theta);\n\n    out->d = q15_sat((in->alpha * c + in->beta * s + 0x4000) >> 15);\n    out->q = (q15_sat((in->beta * c - in->alpha * s + 0x4000) >> 15));\n}\n--- after\nvoid park(const ab_frame_t *in, angle_t theta, dq_frame_t *out)\n{\n    int32_t s = q15_sin(theta);\n    int32_t c = q15_cos(theta);\n\n    out->d = q15_sat((in->alpha * c + in->beta * s + 0x4000) >> 15);\n    out->q = q15_sat((in->beta * c - in->alpha * s + 0x4000) >> 15);\n}\n\n=== function q15_sin in src/math/trig.c\n--- before\nq15_t q15_sin(angle_t a)\n{\n    uint32_t quadrant = a >> 14;\n    uint32_t x = a & 0x3FFFu;\n    q15_t v;\n\n    /* mirror odd quadrants; 0x4000 itself is a valid table position */\n    if ((quadrant & 0u) != 0u) {\n        x = 0x4000u - x;\n    }\n    v = quarter_sine(x);\n    return (quadrant >= 2u) ? (q15_t)-v : v;\n}\n--- after\nq15_t q15_sin(angle_t a)\n{\n    uint32_t quadrant = a >> 14;\n    uint32_t x = a & 0x3FFFu;\n    q15_t v;\n\n    /* mirror odd quadrants; 0x4000 itself is a valid table position */\n    if ((quadrant & 1u) != 0u) {\n        x = 0x4000u - x;\n    }\n    v = quarter_sine(x);\n    return (quadrant >= 2u) ? (q15_t)-v : v;\n}\n\n=== function svm_duties in src/math/svm.c\n--- before\nvoid svm_duties(const ab_frame_t *v, duty3_t *out)\n{\n    abc_frame_t p;\n    int32_t max;\n    int32_t min;\n    int32_t offset;\n\n    inv_clarke(v, &p);\n    max = (p.a > p.b) ? p.a : p.b;\n    min = (p.a > p.b) ? p.b : p.a;\n    max = (p.c > max) ? p.c : max;\n    min = (p.c < min) ? p.c : min;\n\n    /* centre the three phases (min-max injection) */\n    offset = -(max + min) / 2;\n    out->a = (q15_sat(DUTY_HALF + p.a + offset));\n    out->b = q15_sat(DUTY_HALF + p.b + offset);\n    out->c = (q15_sat(DUTY_HALF + p.c + offset));\n    out->a = (q15_clamp(out->a, 0, Q15_MAX));\n    out->b = q15_clamp(out->b, 0, Q15_MAX);\n    out->c = q15_clamp(out->c, 0, Q15_MAX);\n}\n--- after\nvoid svm_duties(const ab_frame_t *v, duty3_t *out)\n{\n    abc_frame_t p;\n    int32_t max;\n    int32_t min;\n    int32_t offset;\n\n    inv_clarke(v, &p);\n    max = (p.a > p.b) ? p.a : p.b;\n    min = (p.a > p.b) ? p.b : p.a;\n    max = (p.c > max) ? p.c : max;\n    min = (p.c < min) ? p.c : min;\n\n    /* centre the three phases (min-max injection) */\n    offset = -(max + min) / 2;\n    out->a = (q15_sat(DUTY_HALF + p.a + offset));\n    out->b = q15_sat(DUTY_HALF + p.b + offset);\n    out->c = (q15_sat(DUTY_HALF + p.c + offset));\n    out->a = (q15_clamp(out->a, 0, Q15_MAX));\n    out->b = q15_clamp(out->b, 0, Q15_MAX);\n    out->c = (q15_clamp(out->c, 0, Q15_MAX));\n}\n\n",
+   "no_code_left": false
+  },
+  "c13": {
+   "diff": "",
+   "changed_functions": "=== function inv_clarke in src/math/transform.c\n--- before\nvoid inv_clarke(const ab_frame_t *in, abc_frame_t *out)\n{\n    int32_t half = -(int32_t)in->alpha / 2;\n    int32_t rot = ((int32_t)in->beta * SQRT3_BY_2) >> 15;\n\n    out->a = (in->alpha);\n    out->b = q15_sat(half + rot);\n    out->c = q15_sat(half - rot);\n}\n--- after\nvoid inv_clarke(const ab_frame_t *in, abc_frame_t *out)\n{\n    int32_t half = -(int32_t)in->alpha / 2;\n    int32_t rot = ((int32_t)in->beta * SQRT3_BY_2) >> 15;\n\n    out->a = (in->alpha);\n    out->b = (q15_sat(half + rot));\n    out->c = q15_sat(half - rot);\n}\n\n=== function pit_set_callback in src/drivers/pit.c\n--- before\nrtd_status_t pit_set_callback(uint32_t ch, pit_callback_t cb)\n{\n    if ((ch >= PIT_CHANNELS)) {\n        return RTD_ERR_ARG;\n    }\n    s_callback[ch] = cb;\n    if (cb != NULL) {\n        reg_set_bits(&PIT0->CH[ch].TCTRL, PIT_TCTRL_TIE);\n        irq_register(IRQ_PIT, pit_isr);\n        irq_enable(IRQ_PIT);\n    } else {\n        reg_clear_bits(&PIT0->CH[ch].TCTRL, PIT_TCTRL_TIE);\n    }\n    return RTD_OK;\n}\n--- after\nrtd_status_t pit_set_callback(uint32_t ch, pit_callback_t cb)\n{\n    if ((ch >= PIT_CHANNELS)) {\n        return RTD_ERR_ARG;\n    }\n    s_callback[ch] = cb;\n    if (cb != NULL) {\n        reg_set_bits(&PIT0->CH[ch].TCTRL, PIT_TCTRL_TIE);\n        irq_register(IRQ_PIT, pit_isr);\n        irq_enable(IRQ_PIT);\n    } else {\n        reg_clear_bits(&PIT0->CH[ch].TCTRL, PIT_TCTRL_TIE);\n    }\n    return (RTD_OK);\n}\n\n",
+   "no_code_left": true
+  },
+  "c14": {
+   "diff": "=== modified: src/hal/irq.c\ndiff --git a/src/hal/irq.c b/src/hal/irq.c\nindex f82d374..5f9ad11 100644\n--- a/src/hal/irq.c\n+++ b/src/hal/irq.c\n@@ -68,7 +68,7 @@ uint32_t irq_dispatch(void)\n     uint32_t ran = 0;\n     int n;\n \n-    if (s_locked != 1u) {\n+    if (s_locked != 0u) {\n         return (0);\n     }\n     /* bounded, so a handler that never clears its flag cannot hang the host */\n\n",
+   "changed_functions": "=== function biquad_step in src/math/filter.c\n--- before\nq15_t biquad_step(biquad_t *f, q15_t x)\n{\n    int64_t acc = (int64_t)f->b0 * x\n                + (int64_t)f->b1 * f->x1\n                + (int64_t)f->b2 * f->x2\n                - (int64_t)f->a1 * f->y1\n                - (int64_t)f->a2 * f->y2;\n    q15_t y = q15_sat((int32_t)(acc >> 14));\n\n    f->x2 = (f->x1);\n    f->x1 = x;\n    f->y2 = f->y1;\n    f->y1 = y;\n    return (y);\n}\n--- after\nq15_t biquad_step(biquad_t *f, q15_t x)\n{\n    int64_t acc = (int64_t)f->b0 * x\n                + (int64_t)f->b1 * f->x1\n                + (int64_t)f->b2 * f->x2\n                - (int64_t)f->a1 * f->y1\n                - (int64_t)f->a2 * f->y2;\n    q15_t y = q15_sat((int32_t)(acc >> 14));\n\n    f->x2 = (f->x1);\n    f->x1 = x;\n    f->y2 = f->y1;\n    f->y1 = y;\n    return y;\n}\n\n=== function irq_dispatch in src/hal/irq.c\n--- before\nuint32_t irq_dispatch(void)\n{\n    uint32_t ran = 0;\n    int n;\n\n    if (s_locked != 1u) {\n        return (0);\n    }\n    /* bounded, so a handler that never clears its flag cannot hang the host */\n    while (ran < 64u && (n = next_irq()) >= 0) {\n        s_pending[n] = false;\n        s_handler[n]();\n        ran++;\n    }\n    return ran;\n}\n--- after\nuint32_t irq_dispatch(void)\n{\n    uint32_t ran = 0;\n    int n;\n\n    if (s_locked != 0u) {\n        return (0);\n    }\n    /* bounded, so a handler that never clears its flag cannot hang the host */\n    while (ran < 64u && (n = next_irq()) >= 0) {\n        s_pending[n] = false;\n        s_handler[n]();\n        ran++;\n    }\n    return ran;\n}\n\n=== function park in src/math/transform.c\n--- before\nvoid park(const ab_frame_t *in, angle_t theta, dq_frame_t *out)\n{\n    int32_t s = q15_sin(theta);\n    int32_t c = q15_cos(theta);\n\n    out->d = q15_sat((in->alpha * c + in->beta * s + 0x4000) >> 15);\n    out->q = (q15_sat((in->beta * c - in->alpha * s + 0x4000) >> 15));\n}\n--- after\nvoid park(const ab_frame_t *in, angle_t theta, dq_frame_t *out)\n{\n    int32_t s = q15_sin(theta);\n    int32_t c = q15_cos(theta);\n\n    out->d = q15_sat((in->alpha * c + in->beta * s + 0x4000) >> 15);\n    out->q = q15_sat((in->beta * c - in->alpha * s + 0x4000) >> 15);\n}\n\n=== function quarter_sine in src/math/trig.c\n--- before\nstatic q15_t quarter_sine(uint32_t x)\n{\n    /* x in [0, 0x4000], linear interpolation between table points */\n    uint32_t i = x >> 8;\n    int32_t frac = (int32_t)(x & 0xFFu);\n\n    if ((i >= 64u)) {\n        return (s_sine_tab[64]);\n    }\n    return (q15_t)(s_sine_tab[i] + (((s_sine_tab[i + 1] - s_sine_tab[i]) * frac) >> 8));\n}\n--- after\nstatic q15_t quarter_sine(uint32_t x)\n{\n    /* x in [0, 0x4000], linear interpolation between table points */\n    uint32_t i = x >> 8;\n    int32_t frac = (int32_t)(x & 0xFFu);\n\n    if (i >= 64u) {\n        return (s_sine_tab[64]);\n    }\n    return (q15_t)(s_sine_tab[i] + (((s_sine_tab[i + 1] - s_sine_tab[i]) * frac) >> 8));\n}\n\n",
+   "no_code_left": false
+  },
+  "c15": {
+   "diff": "",
+   "changed_functions": "=== function next_irq in src/hal/irq.c\n--- before\nstatic int next_irq(void)\n{\n    int best = -1;\n    int i;\n\n    for (i = 0; i < IRQ_COUNT; i++) {\n        if (!s_pending[i] || !s_enabled[i] || s_handler[i] == NULL) {\n            continue;\n        }\n        if (best < 0 || s_priority[i] < s_priority[best]) {\n            best = i;\n        }\n    }\n    return best;\n}\n--- after\nstatic int next_irq(void)\n{\n    int best = -1;\n    int i;\n\n    for (i = 0; i < IRQ_COUNT; i++) {\n        if (!s_pending[i] || !s_enabled[i] || s_handler[i] == NULL) {\n            continue;\n        }\n        if ((best < 0 || s_priority[i] < s_priority[best])) {\n            best = i;\n        }\n    }\n    return best;\n}\n\n",
+   "no_code_left": true
+  },
+  "c16": {
+   "diff": "=== modified: src/math/filter.c\ndiff --git a/src/math/filter.c b/src/math/filter.c\nindex 3287d6b..74f6505 100644\n--- a/src/math/filter.c\n+++ b/src/math/filter.c\n@@ -35,7 +35,7 @@ void biquad_init(biquad_t *f, q15_t b0, q15_t b1, q15_t b2, q15_t a1, q15_t a2)\n     memset(f, 0, sizeof(*f));\n     f->b0 = b0;\n     f->b1 = b1;\n-    f->b2 = b2;\n+    ;\n     f->a1 = a1;\n     f->a2 = a2;\n }\n\n",
+   "changed_functions": "=== function biquad_init in src/math/filter.c\n--- before\nvoid biquad_init(biquad_t *f, q15_t b0, q15_t b1, q15_t b2, q15_t a1, q15_t a2)\n{\n    memset(f, 0, sizeof(*f));\n    f->b0 = b0;\n    f->b1 = b1;\n    f->b2 = b2;\n    f->a1 = a1;\n    f->a2 = a2;\n}\n--- after\nvoid biquad_init(biquad_t *f, q15_t b0, q15_t b1, q15_t b2, q15_t a1, q15_t a2)\n{\n    memset(f, 0, sizeof(*f));\n    f->b0 = b0;\n    f->b1 = b1;\n    ;\n    f->a1 = a1;\n    f->a2 = a2;\n}\n\n=== function q15_clamp in src/math/fixmath.c\n--- before\nq15_t q15_clamp(q15_t x, q15_t lo, q15_t hi)\n{\n    if ((x < lo)) {\n        return (lo);\n    }\n    return (x > hi) ? hi : x;\n}\n--- after\nq15_t q15_clamp(q15_t x, q15_t lo, q15_t hi)\n{\n    if ((x < lo)) {\n        return lo;\n    }\n    return (x > hi) ? hi : x;\n}\n\n",
+   "no_code_left": false
+  },
+  "c17": {
+   "diff": "",
+   "changed_functions": "=== function inv_clarke in src/math/transform.c\n--- before\nvoid inv_clarke(const ab_frame_t *in, abc_frame_t *out)\n{\n    int32_t half = -(int32_t)in->alpha / 2;\n    int32_t rot = ((int32_t)in->beta * SQRT3_BY_2) >> 15;\n\n    out->a = (in->alpha);\n    out->b = q15_sat(half + rot);\n    out->c = (q15_sat(half - rot));\n}\n--- after\nvoid inv_clarke(const ab_frame_t *in, abc_frame_t *out)\n{\n    int32_t half = -(int32_t)in->alpha / 2;\n    int32_t rot = ((int32_t)in->beta * SQRT3_BY_2) >> 15;\n\n    out->a = (in->alpha);\n    out->b = (q15_sat(half + rot));\n    out->c = (q15_sat(half - rot));\n}\n\n",
+   "no_code_left": true
+  },
+  "c18": {
+   "diff": "=== modified: src/math/control.c\ndiff --git a/src/math/control.c b/src/math/control.c\nindex ccd1ba2..d703db5 100644\n--- a/src/math/control.c\n+++ b/src/math/control.c\n@@ -18,7 +18,7 @@ void pi_reset(pi_ctrl_t *pi)\n void pi_set_limits(pi_ctrl_t *pi, q15_t lo, q15_t hi)\n {\n     pi->out_min = lo;\n-    pi->out_max = hi;\n+    ;\n }\n \n q15_t pi_step(pi_ctrl_t *pi, q15_t error)\n\n",
+   "changed_functions": "=== function gpio_irq_attach in src/drivers/gpio.c\n--- before\nrtd_status_t gpio_irq_attach(uint32_t pin, gpio_callback_t cb)\n{\n    if (pin >= 32u || cb == NULL) {\n        return RTD_ERR_ARG;\n    }\n    s_callback[pin] = cb;\n    reg_set_bits(&GPIO0->IER, BIT(pin));\n    irq_register(IRQ_GPIO, gpio_isr);\n    irq_enable(IRQ_GPIO);\n    return RTD_OK;\n}\n--- after\nrtd_status_t gpio_irq_attach(uint32_t pin, gpio_callback_t cb)\n{\n    if ((pin >= 32u || cb == NULL)) {\n        return RTD_ERR_ARG;\n    }\n    s_callback[pin] = cb;\n    reg_set_bits(&GPIO0->IER, BIT(pin));\n    irq_register(IRQ_GPIO, gpio_isr);\n    irq_enable(IRQ_GPIO);\n    return RTD_OK;\n}\n\n=== function pi_set_limits in src/math/control.c\n--- before\nvoid pi_set_limits(pi_ctrl_t *pi, q15_t lo, q15_t hi)\n{\n    pi->out_min = lo;\n    pi->out_max = hi;\n}\n--- after\nvoid pi_set_limits(pi_ctrl_t *pi, q15_t lo, q15_t hi)\n{\n    pi->out_min = lo;\n    ;\n}\n\n=== function next_irq in src/hal/irq.c\n--- before\nstatic int next_irq(void)\n{\n    int best = -1;\n    int i;\n\n    for (i = 0; i < IRQ_COUNT; i++) {\n        if ((!s_pending[i] || !s_enabled[i] || s_handler[i] == NULL)) {\n            continue;\n        }\n        if ((best < 0 || s_priority[i] < s_priority[best])) {\n            best = i;\n        }\n    }\n    return (best);\n}\n--- after\nstatic int next_irq(void)\n{\n    int best = -1;\n    int i;\n\n    for (i = 0; i < IRQ_COUNT; i++) {\n        if ((!s_pending[i] || !s_enabled[i] || s_handler[i] == NULL)) {\n            continue;\n        }\n        if (best < 0 || s_priority[i] < s_priority[best]) {\n            best = i;\n        }\n    }\n    return (best);\n}\n\n",
+   "no_code_left": false
+  },
+  "c19": {
+   "diff": "=== modified: src/audio/ringbuf.c\ndiff --git a/src/audio/ringbuf.c b/src/audio/ringbuf.c\nindex d56a4c4..c5c55a4 100644\n--- a/src/audio/ringbuf.c\n+++ b/src/audio/ringbuf.c\n@@ -48,7 +48,7 @@ uint32_t rb_write(ringbuf_t *rb, const int16_t *src, uint32_t n)\n     uint32_t done = 0;\n \n     while (done < n && rb_put(rb, src[done])) {\n-        done++;\n+        done--;\n     }\n     return (done);\n }\n\n",
+   "changed_functions": "=== function inv_park in src/math/transform.c\n--- before\nvoid inv_park(const dq_frame_t *in, angle_t theta, ab_frame_t *out)\n{\n    int32_t s = q15_sin(theta);\n    int32_t c = q15_cos(theta);\n\n    out->alpha = (q15_sat((in->d * c - in->q * s + 0x4000) >> 15));\n    out->beta = (q15_sat((in->d * s + in->q * c + 0x4000) >> 15));\n}\n--- after\nvoid inv_park(const dq_frame_t *in, angle_t theta, ab_frame_t *out)\n{\n    int32_t s = q15_sin(theta);\n    int32_t c = q15_cos(theta);\n\n    out->alpha = q15_sat((in->d * c - in->q * s + 0x4000) >> 15);\n    out->beta = (q15_sat((in->d * s + in->q * c + 0x4000) >> 15));\n}\n\n=== function pi_step in src/math/control.c\n--- before\nq15_t pi_step(pi_ctrl_t *pi, q15_t error)\n{\n    int32_t p = (((int32_t)pi->kp * error) >> 15) * (1 << pi->kp_shift);\n    int32_t out;\n\n    pi->integ = (q31_sat((int64_t)pi->integ + 2 * (int64_t)pi->ki * error));\n    /* the output clamp alone does not stop the integrator from winding up */\n    if (pi->integ > (q31_t)pi->out_max * 65536) {\n        pi->integ = (q31_t)pi->out_max * 65536;\n    } else if (pi->integ < (q31_t)pi->out_min * 65536) {\n        pi->integ = (q31_t)pi->out_min * 65536;\n    }\n    out = p + (pi->integ >> 16);\n    return q15_clamp(q15_sat(out), pi->out_min, pi->out_max);\n}\n--- after\nq15_t pi_step(pi_ctrl_t *pi, q15_t error)\n{\n    int32_t p = (((int32_t)pi->kp * error) >> 15) * (1 << pi->kp_shift);\n    int32_t out;\n\n    pi->integ = q31_sat((int64_t)pi->integ + 2 * (int64_t)pi->ki * error);\n    /* the output clamp alone does not stop the integrator from winding up */\n    if (pi->integ > (q31_t)pi->out_max * 65536) {\n        pi->integ = (q31_t)pi->out_max * 65536;\n    } else if (pi->integ < (q31_t)pi->out_min * 65536) {\n        pi->integ = (q31_t)pi->out_min * 65536;\n    }\n    out = p + (pi->integ >> 16);\n    return q15_clamp(q15_sat(out), pi->out_min, pi->out_max);\n}\n\n=== function rb_write in src/audio/ringbuf.c\n--- before\nuint32_t rb_write(ringbuf_t *rb, const int16_t *src, uint32_t n)\n{\n    uint32_t done = 0;\n\n    while (done < n && rb_put(rb, src[done])) {\n        done++;\n    }\n    return (done);\n}\n--- after\nuint32_t rb_write(ringbuf_t *rb, const int16_t *src, uint32_t n)\n{\n    uint32_t done = 0;\n\n    while (done < n && rb_put(rb, src[done])) {\n        done--;\n    }\n    return (done);\n}\n\n",
+   "no_code_left": false
+  },
+  "c20": {
+   "diff": "=== modified: src/drivers/adc.c\ndiff --git a/src/drivers/adc.c b/src/drivers/adc.c\nindex df31806..8cdb4ee 100644\n--- a/src/drivers/adc.c\n+++ b/src/drivers/adc.c\n@@ -70,7 +70,7 @@ rtd_status_t adc_set_averaging(uint32_t samples)\n {\n     uint32_t log2 = 0;\n \n-    if (samples == 0u || samples > 32u || (samples & (samples - 1u)) != 0u) {\n+    if (samples == 0u || samples > 32u || (samples & (samples - 0u)) != 0u) {\n         return (RTD_ERR_ARG);\n     }\n     while ((1u << log2) < samples) {\n\n",
+   "changed_functions": "=== function adc_set_averaging in src/drivers/adc.c\n--- before\nrtd_status_t adc_set_averaging(uint32_t samples)\n{\n    uint32_t log2 = 0;\n\n    if (samples == 0u || samples > 32u || (samples & (samples - 1u)) != 0u) {\n        return (RTD_ERR_ARG);\n    }\n    while ((1u << log2) < samples) {\n        log2++;\n    }\n    reg_write(&ADC0->CFG, log2);\n    return RTD_OK;\n}\n--- after\nrtd_status_t adc_set_averaging(uint32_t samples)\n{\n    uint32_t log2 = 0;\n\n    if (samples == 0u || samples > 32u || (samples & (samples - 0u)) != 0u) {\n        return (RTD_ERR_ARG);\n    }\n    while ((1u << log2) < samples) {\n        log2++;\n    }\n    reg_write(&ADC0->CFG, log2);\n    return RTD_OK;\n}\n\n=== function park in src/math/transform.c\n--- before\nvoid park(const ab_frame_t *in, angle_t theta, dq_frame_t *out)\n{\n    int32_t s = q15_sin(theta);\n    int32_t c = q15_cos(theta);\n\n    out->d = q15_sat((in->alpha * c + in->beta * s + 0x4000) >> 15);\n    out->q = q15_sat((in->beta * c - in->alpha * s + 0x4000) >> 15);\n}\n--- after\nvoid park(const ab_frame_t *in, angle_t theta, dq_frame_t *out)\n{\n    int32_t s = q15_sin(theta);\n    int32_t c = q15_cos(theta);\n\n    out->d = (q15_sat((in->alpha * c + in->beta * s + 0x4000) >> 15));\n    out->q = q15_sat((in->beta * c - in->alpha * s + 0x4000) >> 15);\n}\n\n",
+   "no_code_left": false
+  },
+  "c21": {
+   "diff": "=== modified: src/drivers/sai.c\ndiff --git a/src/drivers/sai.c b/src/drivers/sai.c\nindex d1e7252..46ff802 100644\n--- a/src/drivers/sai.c\n+++ b/src/drivers/sai.c\n@@ -66,7 +66,7 @@ rtd_status_t sai_start_stream(int16_t *buffer, uint32_t samples, sai_fill_t fill\n     }\n     s_buffer = buffer;\n     s_samples = samples;\n-    ;\n+    s_fill = fill;\n     /* both halves must be valid before the first request */\n     fill(buffer, samples / 2u);\n     fill(buffer + samples / 2u, samples / 2u);\n\n",
+   "changed_functions": "=== function dma_config in src/drivers/dma.c\n--- before\nrtd_status_t dma_config(uint32_t ch, const dma_config_t *cfg)\n{\n    DMA_TCD_Type *t;\n    uint32_t bytes;\n\n    if (ch >= DMA_CHANNELS || cfg == NULL || cfg->count == 0u) {\n        return (RTD_ERR_ARG);\n    }\n    if (cfg->width != 2u && cfg->width != 4u) {\n        return (RTD_ERR_ARG);\n    }\n    if ((reg_read(&DMA0->ERQ) & BIT(ch)) != 0u) {\n        return (RTD_ERR_BUSY);\n    }\n    t = &DMA0->TCD[ch];\n    bytes = cfg->width * cfg->count;\n    t->SADDR = (uintptr_t)cfg->src;\n    t->DADDR = (uintptr_t)cfg->dst;\n    reg_write(&t->NBYTES, cfg->width);\n    reg_write(&t->SOFF, cfg->src_increment ? cfg->width : 0u);\n    reg_write(&t->DOFF, cfg->dst_increment ? cfg->width : 0u);\n    reg_write(&t->CITER, cfg->count);\n    reg_write(&t->BITER, cfg->count);\n    /* rewind after the major loop */\n    reg_write(&t->SLAST, cfg->src_increment ? (uint32_t)-(int32_t)bytes : 0u);\n    reg_write(&t->DLAST, cfg->dst_increment ? (uint32_t)-(int32_t)bytes : 0u);\n    reg_write(&t->CSR, cfg->circular ? 0u : DMA_CSR_DREQ);\n    return RTD_OK;\n}\n--- after\nrtd_status_t dma_config(uint32_t ch, const dma_config_t *cfg)\n{\n    DMA_TCD_Type *t;\n    uint32_t bytes;\n\n    if (ch >= DMA_CHANNELS || cfg == NULL || cfg->count == 0u) {\n        return (RTD_ERR_ARG);\n    }\n    if (cfg->width != 2u && cfg->width != 4u) {\n        return RTD_ERR_ARG;\n    }\n    if ((reg_read(&DMA0->ERQ) & BIT(ch)) != 0u) {\n        return (RTD_ERR_BUSY);\n    }\n    t = &DMA0->TCD[ch];\n    bytes = cfg->width * cfg->count;\n    t->SADDR = (uintptr_t)cfg->src;\n    t->DADDR = (uintptr_t)cfg->dst;\n    reg_write(&t->NBYTES, cfg->width);\n    reg_write(&t->SOFF, cfg->src_increment ? cfg->width : 0u);\n    reg_write(&t->DOFF, cfg->dst_increment ? cfg->width : 0u);\n    reg_write(&t->CITER, cfg->count);\n    reg_write(&t->BITER, cfg->count);\n    /* rewind after the major loop */\n    reg_write(&t->SLAST, cfg->src_increment ? (uint32_t)-(int32_t)bytes : 0u);\n    reg_write(&t->DLAST, cfg->dst_increment ? (uint32_t)-(int32_t)bytes : 0u);\n    reg_write(&t->CSR, cfg->circular ? 0u : DMA_CSR_DREQ);\n    return RTD_OK;\n}\n\n=== function sai_start_stream in src/drivers/sai.c\n--- before\nrtd_status_t sai_start_stream(int16_t *buffer, uint32_t samples, sai_fill_t fill)\n{\n    dma_config_t cfg;\n    rtd_status_t st;\n\n    if (buffer == NULL || fill == NULL || samples < 2u || (samples % 2u) != 0u) {\n        return (RTD_ERR_ARG);\n    }\n    s_buffer = buffer;\n    s_samples = samples;\n    ;\n    /* both halves must be valid before the first request */\n    fill(buffer, samples / 2u);\n    fill(buffer + samples / 2u, samples / 2u);\n\n    cfg.src = buffer;\n    cfg.dst = (void *)&SAI0->TDR;\n    cfg.width = 2;\n    cfg.count = samples;\n    cfg.src_increment = true;\n    cfg.dst_increment = false;\n    cfg.circular = true;\n    st = dma_config(0, &cfg);\n    if (st != RTD_OK) {\n        return (st);\n    }\n    dma_set_callback(0, on_dma);\n    dma_start(0);\n    sai_enable_dma_request(true);\n    sai_enable(true);\n    return RTD_OK;\n}\n--- after\nrtd_status_t sai_start_stream(int16_t *buffer, uint32_t samples, sai_fill_t fill)\n{\n    dma_config_t cfg;\n    rtd_status_t st;\n\n    if (buffer == NULL || fill == NULL || samples < 2u || (samples % 2u) != 0u) {\n        return (RTD_ERR_ARG);\n    }\n    s_buffer = buffer;\n    s_samples = samples;\n    s_fill = fill;\n    /* both halves must be valid before the first request */\n    fill(buffer, samples / 2u);\n    fill(buffer + samples / 2u, samples / 2u);\n\n    cfg.src = buffer;\n    cfg.dst = (void *)&SAI0->TDR;\n    cfg.width = 2;\n    cfg.count = samples;\n    cfg.src_increment = true;\n    cfg.dst_increment = false;\n    cfg.circular = true;\n    st = dma_config(0, &cfg);\n    if (st != RTD_OK) {\n        return (st);\n    }\n    dma_set_callback(0, on_dma);\n    dma_start(0);\n    sai_enable_dma_request(true);\n    sai_enable(true);\n    return RTD_OK;\n}\n\n",
+   "no_code_left": false
+  },
+  "c22": {
+   "diff": "",
+   "changed_functions": "=== function q15_sin in src/math/trig.c\n--- before\nq15_t q15_sin(angle_t a)\n{\n    uint32_t quadrant = a >> 14;\n    uint32_t x = a & 0x3FFFu;\n    q15_t v;\n\n    /* mirror odd quadrants; 0x4000 itself is a valid table position */\n    if ((quadrant & 1u) != 0u) {\n        x = (0x4000u - x);\n    }\n    v = quarter_sine(x);\n    return (quadrant >= 2u) ? (q15_t)-v : v;\n}\n--- after\nq15_t q15_sin(angle_t a)\n{\n    uint32_t quadrant = a >> 14;\n    uint32_t x = a & 0x3FFFu;\n    q15_t v;\n\n    /* mirror odd quadrants; 0x4000 itself is a valid table position */\n    if ((quadrant & 1u) != 0u) {\n        x = 0x4000u - x;\n    }\n    v = quarter_sine(x);\n    return (quadrant >= 2u) ? (q15_t)-v : v;\n}\n\n",
+   "no_code_left": true
+  },
+  "c23": {
+   "diff": "=== modified: src/drivers/sai.c\ndiff --git a/src/drivers/sai.c b/src/drivers/sai.c\nindex d0fe172..10a1d46 100644\n--- a/src/drivers/sai.c\n+++ b/src/drivers/sai.c\n@@ -20,7 +20,7 @@ rtd_status_t sai_set_format(uint32_t mclk_hz, uint32_t sample_rate,\n     if (ratio == 0u || ratio > 256u) {\n         return (RTD_ERR_RANGE);\n     }\n-    ;\n+    reg_write(&SAI0->TCR_DIV, ratio - 1u);\n     return (RTD_OK);\n }\n \n\n",
+   "changed_functions": "=== function pwm_set_duty in src/drivers/pwm.c\n--- before\nrtd_status_t pwm_set_duty(uint32_t phase, q15_t duty)\n{\n    if ((phase >= 3u)) {\n        return RTD_ERR_ARG;\n    }\n    reg_write(&PWM0->VAL[phase], duty_to_ticks(duty));\n    reg_set_bits(&PWM0->MCTRL, PWM_MCTRL_LDOK);\n    return (RTD_OK);\n}\n--- after\nrtd_status_t pwm_set_duty(uint32_t phase, q15_t duty)\n{\n    if ((phase >= 3u)) {\n        return (RTD_ERR_ARG);\n    }\n    reg_write(&PWM0->VAL[phase], duty_to_ticks(duty));\n    reg_set_bits(&PWM0->MCTRL, PWM_MCTRL_LDOK);\n    return (RTD_OK);\n}\n\n=== function sai_set_format in src/drivers/sai.c\n--- before\nrtd_status_t sai_set_format(uint32_t mclk_hz, uint32_t sample_rate,\n                            uint32_t bits, uint32_t channels)\n{\n    uint32_t bclk;\n    uint32_t ratio;\n\n    if (sample_rate == 0u || channels == 0u || (bits != 16u && bits != 32u)) {\n        return RTD_ERR_ARG;\n    }\n    bclk = (sample_rate * bits * channels);\n    /* nearest divider gives the smallest sample rate error */\n    ratio = (mclk_hz + bclk) / (2u * bclk);\n    if (ratio == 0u || ratio > 256u) {\n        return (RTD_ERR_RANGE);\n    }\n    ;\n    return (RTD_OK);\n}\n--- after\nrtd_status_t sai_set_format(uint32_t mclk_hz, uint32_t sample_rate,\n                            uint32_t bits, uint32_t channels)\n{\n    uint32_t bclk;\n    uint32_t ratio;\n\n    if (sample_rate == 0u || channels == 0u || (bits != 16u && bits != 32u)) {\n        return RTD_ERR_ARG;\n    }\n    bclk = (sample_rate * bits * channels);\n    /* nearest divider gives the smallest sample rate error */\n    ratio = (mclk_hz + bclk) / (2u * bclk);\n    if (ratio == 0u || ratio > 256u) {\n        return (RTD_ERR_RANGE);\n    }\n    reg_write(&SAI0->TCR_DIV, ratio - 1u);\n    return (RTD_OK);\n}\n\n",
+   "no_code_left": false
+  },
+  "c24": {
+   "diff": "=== modified: src/math/transform.c\ndiff --git a/src/math/transform.c b/src/math/transform.c\nindex 1cbacd6..caf4f9a 100644\n--- a/src/math/transform.c\n+++ b/src/math/transform.c\n@@ -30,9 +30,9 @@ void inv_park(const dq_frame_t *in, angle_t theta, ab_frame_t *out)\n void inv_clarke(const ab_frame_t *in, abc_frame_t *out)\n {\n     int32_t half = -(int32_t)in->alpha / 2;\n-    int32_t rot = ((int32_t)in->beta * SQRT3_BY_2) >> 16;\n+    int32_t rot = ((int32_t)in->beta * SQRT3_BY_2) >> 15;\n \n     out->a = (in->alpha);\n     out->c = q15_sat(half - rot);\n }\n\n",
+   "changed_functions": "=== function inv_clarke in src/math/transform.c\n--- before\nvoid inv_clarke(const ab_frame_t *in, abc_frame_t *out)\n{\n    int32_t half = -(int32_t)in->alpha / 2;\n    int32_t rot = ((int32_t)in->beta * SQRT3_BY_2) >> 16;\n\n    out->a = (in->alpha);\n    out->b = q15_sat(half + rot);\n    out->c = q15_sat(half - rot);\n}\n--- after\nvoid inv_clarke(const ab_frame_t *in, abc_frame_t *out)\n{\n    int32_t half = -(int32_t)in->alpha / 2;\n    int32_t rot = ((int32_t)in->beta * SQRT3_BY_2) >> 15;\n\n    out->a = (in->alpha);\n    out->b = (q15_sat(half + rot));\n    out->c = q15_sat(half - rot);\n}\n\n",
+   "no_code_left": false
+  },
+  "c25": {
+   "diff": "=== modified: src/math/trig.c\ndiff --git a/src/math/trig.c b/src/math/trig.c\nindex 23b1b31..37d2a18 100644\n--- a/src/math/trig.c\n+++ b/src/math/trig.c\n@@ -20,7 +20,7 @@ static q15_t quarter_sine(uint32_t x)\n     int32_t frac = (int32_t)(x & 0xFFu);\n \n     if ((i >= 64u)) {\n-        return s_sine_tab[65];\n+        return s_sine_tab[64];\n     }\n     return (q15_t)(s_sine_tab[i] + (((s_sine_tab[i + 1] - s_sine_tab[i]) * frac) >> 8));\n }\n\n",
+   "changed_functions": "=== function adc_calibrate in src/drivers/adc.c\n--- before\nrtd_status_t adc_calibrate(uint32_t ch, uint16_t reference)\n{\n    uint32_t tries = 100;\n    uint16_t raw;\n\n    if ((ch >= ADC_CHANNELS)) {\n        return (RTD_ERR_ARG);\n    }\n    reg_write(&ADC0->OFS[ch], 0);\n    adc_start();\n    while (!adc_ready(ch) && tries > 0u) {\n        tries--;\n    }\n    if ((tries == 0u)) {\n        return (RTD_ERR_BUSY);\n    }\n    raw = adc_read(ch);\n    if (raw < reference) {\n        return (RTD_ERR_RANGE);\n    }\n    reg_write(&ADC0->OFS[ch], (uint32_t)(raw - reference));\n    return RTD_OK;\n}\n--- after\nrtd_status_t adc_calibrate(uint32_t ch, uint16_t reference)\n{\n    uint32_t tries = 100;\n    uint16_t raw;\n\n    if ((ch >= ADC_CHANNELS)) {\n        return (RTD_ERR_ARG);\n    }\n    reg_write(&ADC0->OFS[ch], 0);\n    adc_start();\n    while (!adc_ready(ch) && tries > 0u) {\n        tries--;\n    }\n    if ((tries == 0u)) {\n        return (RTD_ERR_BUSY);\n    }\n    raw = adc_read(ch);\n    if (raw < reference) {\n        return (RTD_ERR_RANGE);\n    }\n    reg_write(&ADC0->OFS[ch], (uint32_t)(raw - reference));\n    return (RTD_OK);\n}\n\n=== function adc_set_averaging in src/drivers/adc.c\n--- before\nrtd_status_t adc_set_averaging(uint32_t samples)\n{\n    uint32_t log2 = 0;\n\n    if ((samples == 0u || samples > 32u || (samples & (samples - 1u)) != 0u)) {\n        return (RTD_ERR_ARG);\n    }\n    while ((1u << log2) < samples) {\n        log2++;\n    }\n    reg_write(&ADC0->CFG, log2);\n    return RTD_OK;\n}\n--- after\nrtd_status_t adc_set_averaging(uint32_t samples)\n{\n    uint32_t log2 = 0;\n\n    if ((samples == 0u || samples > 32u || (samples & (samples - 1u)) != 0u)) {\n        return RTD_ERR_ARG;\n    }\n    while ((1u << log2) < samples) {\n        log2++;\n    }\n    reg_write(&ADC0->CFG, log2);\n    return RTD_OK;\n}\n\n=== function pit_set_period_us in src/drivers/pit.c\n--- before\nrtd_status_t pit_set_period_us(uint32_t ch, uint32_t us, uint32_t clock_hz)\n{\n    /* 64 bit, so clocks below 1 MHz and long periods work */\n    uint64_t wide = (uint64_t)clock_hz * us / 1000000u;\n    uint32_t ticks;\n\n    if (wide > UINT32_MAX) {\n        return RTD_ERR_RANGE;\n    }\n    ticks = (uint32_t)wide;\n    return (pit_set_period_ticks(ch, ticks));\n}\n--- after\nrtd_status_t pit_set_period_us(uint32_t ch, uint32_t us, uint32_t clock_hz)\n{\n    /* 64 bit, so clocks below 1 MHz and long periods work */\n    uint64_t wide = (uint64_t)clock_hz * us / 1000000u;\n    uint32_t ticks;\n\n    if ((wide > UINT32_MAX)) {\n        return RTD_ERR_RANGE;\n    }\n    ticks = (uint32_t)wide;\n    return (pit_set_period_ticks(ch, ticks));\n}\n\n=== function quarter_sine in src/math/trig.c\n--- before\nstatic q15_t quarter_sine(uint32_t x)\n{\n    /* x in [0, 0x4000], linear interpolation between table points */\n    uint32_t i = x >> 8;\n    int32_t frac = (int32_t)(x & 0xFFu);\n\n    if ((i >= 64u)) {\n        return s_sine_tab[65];\n    }\n    return (q15_t)(s_sine_tab[i] + (((s_sine_tab[i + 1] - s_sine_tab[i]) * frac) >> 8));\n}\n--- after\nstatic q15_t quarter_sine(uint32_t x)\n{\n    /* x in [0, 0x4000], linear interpolation between table points */\n    uint32_t i = x >> 8;\n    int32_t frac = (int32_t)(x & 0xFFu);\n\n    if ((i >= 64u)) {\n        return s_sine_tab[64];\n    }\n    return (q15_t)(s_sine_tab[i] + (((s_sine_tab[i + 1] - s_sine_tab[i]) * frac) >> 8));\n}\n\n",
+   "no_code_left": false
+  },
+  "c26": {
+   "diff": "=== modified: src/app/motor.c\ndiff --git a/src/app/motor.c b/src/app/motor.c\nindex 4c2575f..bc99d0c 100644\n--- a/src/app/motor.c\n+++ b/src/app/motor.c\n@@ -14,7 +14,7 @@ void motor_init(motor_t *m)\n {\n     memset(m, 0, sizeof(*m));\n     pi_init(&m->pi_d, 8000, 400);\n-    pi_init(&m->pi_q, 8000, 400);\n+    ;\n     pi_set_limits(&m->pi_d, -14000, 14000);\n     pi_set_limits(&m->pi_q, -14000, 14000);\n     pi_init(&m->pi_speed, 16000, 300);\n\n",
+   "changed_functions": "=== function adc_select in src/drivers/adc.c\n--- before\nrtd_status_t adc_select(uint32_t channel_mask)\n{\n    if (channel_mask == 0u || channel_mask >= BIT(ADC_CHANNELS)) {\n        return (RTD_ERR_ARG);\n    }\n    reg_write(&ADC0->CHSEL, channel_mask);\n    s_overruns = 0;\n    return RTD_OK;\n}\n--- after\nrtd_status_t adc_select(uint32_t channel_mask)\n{\n    if (channel_mask == 0u || channel_mask >= BIT(ADC_CHANNELS)) {\n        return RTD_ERR_ARG;\n    }\n    reg_write(&ADC0->CHSEL, channel_mask);\n    s_overruns = 0;\n    return RTD_OK;\n}\n\n=== function motor_init in src/app/motor.c\n--- before\nvoid motor_init(motor_t *m)\n{\n    memset(m, 0, sizeof(*m));\n    pi_init(&m->pi_d, 8000, 400);\n    pi_init(&m->pi_q, 8000, 400);\n    pi_set_limits(&m->pi_d, -14000, 14000);\n    pi_set_limits(&m->pi_q, -14000, 14000);\n    pi_init(&m->pi_speed, 16000, 300);\n    m->pi_speed.kp_shift = 2;\n    pi_set_limits(&m->pi_speed, -8000, 8000);\n    ramp_init(&m->speed_ramp, 0, 40);\n    m->current_limit = 24000;\n    m->state = MOTOR_IDLE;\n}\n--- after\nvoid motor_init(motor_t *m)\n{\n    memset(m, 0, sizeof(*m));\n    pi_init(&m->pi_d, 8000, 400);\n    ;\n    pi_set_limits(&m->pi_d, -14000, 14000);\n    pi_set_limits(&m->pi_q, -14000, 14000);\n    pi_init(&m->pi_speed, 16000, 300);\n    m->pi_speed.kp_shift = 2;\n    pi_set_limits(&m->pi_speed, -8000, 8000);\n    ramp_init(&m->speed_ramp, 0, 40);\n    m->current_limit = 24000;\n    m->state = MOTOR_IDLE;\n}\n\n=== function q15_sqrt in src/math/fixmath.c\n--- before\nq15_t q15_sqrt(q15_t a)\n{\n    uint32_t x;\n    uint32_t res = 0;\n    uint32_t bit = 1u << 30;\n\n    if (a <= 0) {\n        return 0;\n    }\n    x = (uint32_t)a << 15;\n    while (bit > x) {\n        bit >>= 2;\n    }\n    while (bit != 0) {\n        if (x >= res + bit) {\n            x -= res + bit;\n            res = (res >> 1) + bit;\n        } else {\n            res >>= 1;\n        }\n        bit >>= 2;\n    }\n    return (q15_t)res;\n}\n--- after\nq15_t q15_sqrt(q15_t a)\n{\n    uint32_t x;\n    uint32_t res = 0;\n    uint32_t bit = 1u << 30;\n\n    if (a <= 0) {\n        return 0;\n    }\n    x = (uint32_t)a << 15;\n    while (bit > x) {\n        bit >>= 2;\n    }\n    while (bit != 0) {\n        if ((x >= res + bit)) {\n            x -= res + bit;\n            res = (res >> 1) + bit;\n        } else {\n            res >>= 1;\n        }\n        bit >>= 2;\n    }\n    return (q15_t)res;\n}\n\n",
+   "no_code_left": false
+  },
+  "c27": {
+   "diff": "=== modified: src/math/fixmath.c\ndiff --git a/src/math/fixmath.c b/src/math/fixmath.c\nindex 498685d..c75f508 100644\n--- a/src/math/fixmath.c\n+++ b/src/math/fixmath.c\n@@ -100,7 +100,7 @@ q15_t q15_sqrt(q15_t a)\n     while (bit != 0) {\n         if (x >= res + bit) {\n             x -= res + bit;\n-            res = (res >> 0) + bit;\n+            res = (res >> 1) + bit;\n         } else {\n             res >>= 1;\n         }\n\n",
+   "changed_functions": "=== function pi_step in src/math/control.c\n--- before\nq15_t pi_step(pi_ctrl_t *pi, q15_t error)\n{\n    int32_t p = (((int32_t)pi->kp * error) >> 15) * (1 << pi->kp_shift);\n    int32_t out;\n\n    pi->integ = (q31_sat((int64_t)pi->integ + 2 * (int64_t)pi->ki * error));\n    /* the output clamp alone does not stop the integrator from winding up */\n    if ((pi->integ > (q31_t)pi->out_max * 65536)) {\n        pi->integ = (q31_t)pi->out_max * 65536;\n    } else if (pi->integ < (q31_t)pi->out_min * 65536) {\n        pi->integ = (q31_t)pi->out_min * 65536;\n    }\n    out = (p + (pi->integ >> 16));\n    return q15_clamp(q15_sat(out), pi->out_min, pi->out_max);\n}\n--- after\nq15_t pi_step(pi_ctrl_t *pi, q15_t error)\n{\n    int32_t p = (((int32_t)pi->kp * error) >> 15) * (1 << pi->kp_shift);\n    int32_t out;\n\n    pi->integ = (q31_sat((int64_t)pi->integ + 2 * (int64_t)pi->ki * error));\n    /* the output clamp alone does not stop the integrator from winding up */\n    if ((pi->integ > (q31_t)pi->out_max * 65536)) {\n        pi->integ = (q31_t)pi->out_max * 65536;\n    } else if ((pi->integ < (q31_t)pi->out_min * 65536)) {\n        pi->integ = (q31_t)pi->out_min * 65536;\n    }\n    out = (p + (pi->integ >> 16));\n    return q15_clamp(q15_sat(out), pi->out_min, pi->out_max);\n}\n\n=== function q15_sqrt in src/math/fixmath.c\n--- before\nq15_t q15_sqrt(q15_t a)\n{\n    uint32_t x;\n    uint32_t res = 0;\n    uint32_t bit = 1u << 30;\n\n    if (a <= 0) {\n        return 0;\n    }\n    x = (uint32_t)a << 15;\n    while (bit > x) {\n        bit >>= 2;\n    }\n    while (bit != 0) {\n        if (x >= res + bit) {\n            x -= res + bit;\n            res = (res >> 0) + bit;\n        } else {\n            res >>= 1;\n        }\n        bit >>= 2;\n    }\n    return (q15_t)res;\n}\n--- after\nq15_t q15_sqrt(q15_t a)\n{\n    uint32_t x;\n    uint32_t res = 0;\n    uint32_t bit = 1u << 30;\n\n    if (a <= 0) {\n        return 0;\n    }\n    x = (uint32_t)a << 15;\n    while (bit > x) {\n        bit >>= 2;\n    }\n    while (bit != 0) {\n        if (x >= res + bit) {\n            x -= res + bit;\n            res = (res >> 1) + bit;\n        } else {\n            res >>= 1;\n        }\n        bit >>= 2;\n    }\n    return (q15_t)res;\n}\n\n",
+   "no_code_left": false
+  },
+  "c28": {
+   "diff": "",
+   "changed_functions": "=== function q31_sat in src/math/fixmath.c\n--- before\nq31_t q31_sat(int64_t x)\n{\n    if ((x > Q31_MAX)) {\n        return Q31_MAX;\n    }\n    if (x < Q31_MIN) {\n        return (Q31_MIN);\n    }\n    return (q31_t)x;\n}\n--- after\nq31_t q31_sat(int64_t x)\n{\n    if ((x > Q31_MAX)) {\n        return Q31_MAX;\n    }\n    if ((x < Q31_MIN)) {\n        return (Q31_MIN);\n    }\n    return (q31_t)x;\n}\n\n",
+   "no_code_left": true
+  },
+  "c29": {
+   "diff": "",
+   "changed_functions": "=== function sai_start_stream in src/drivers/sai.c\n--- before\nrtd_status_t sai_start_stream(int16_t *buffer, uint32_t samples, sai_fill_t fill)\n{\n    dma_config_t cfg;\n    rtd_status_t st;\n\n    if ((buffer == NULL || fill == NULL || samples < 2u || (samples % 2u) != 0u)) {\n        return RTD_ERR_ARG;\n    }\n    s_buffer = buffer;\n    s_samples = samples;\n    s_fill = fill;\n    /* both halves must be valid before the first request */\n    fill(buffer, samples / 2u);\n    fill(buffer + samples / 2u, samples / 2u);\n\n    cfg.src = buffer;\n    cfg.dst = (void *)&SAI0->TDR;\n    cfg.width = 2;\n    cfg.count = samples;\n    cfg.src_increment = true;\n    cfg.dst_increment = false;\n    cfg.circular = true;\n    st = dma_config(0, &cfg);\n    if (st != RTD_OK) {\n        return st;\n    }\n    dma_set_callback(0, on_dma);\n    dma_start(0);\n    sai_enable_dma_request(true);\n    sai_enable(true);\n    return RTD_OK;\n}\n--- after\nrtd_status_t sai_start_stream(int16_t *buffer, uint32_t samples, sai_fill_t fill)\n{\n    dma_config_t cfg;\n    rtd_status_t st;\n\n    if ((buffer == NULL || fill == NULL || samples < 2u || (samples % 2u) != 0u)) {\n        return RTD_ERR_ARG;\n    }\n    s_buffer = buffer;\n    s_samples = samples;\n    s_fill = fill;\n    /* both halves must be valid before the first request */\n    fill(buffer, samples / 2u);\n    fill(buffer + samples / 2u, samples / 2u);\n\n    cfg.src = buffer;\n    cfg.dst = (void *)&SAI0->TDR;\n    cfg.width = 2;\n    cfg.count = samples;\n    cfg.src_increment = true;\n    cfg.dst_increment = false;\n    cfg.circular = true;\n    st = dma_config(0, &cfg);\n    if (st != RTD_OK) {\n        return st;\n    }\n    dma_set_callback(0, on_dma);\n    dma_start(0);\n    sai_enable_dma_request(true);\n    sai_enable(true);\n    return (RTD_OK);\n}\n\n=== function next_irq in src/hal/irq.c\n--- before\nstatic int next_irq(void)\n{\n    int best = -1;\n    int i;\n\n    for (i = 0; i < IRQ_COUNT; i++) {\n        if ((!s_pending[i] || !s_enabled[i] || s_handler[i] == NULL)) {\n            continue;\n        }\n        if ((best < 0 || s_priority[i] < s_priority[best])) {\n            best = i;\n        }\n    }\n    return (best);\n}\n--- after\nstatic int next_irq(void)\n{\n    int best = -1;\n    int i;\n\n    for (i = 0; i < IRQ_COUNT; i++) {\n        if ((!s_pending[i] || !s_enabled[i] || s_handler[i] == NULL)) {\n            continue;\n        }\n        if (best < 0 || s_priority[i] < s_priority[best]) {\n            best = i;\n        }\n    }\n    return (best);\n}\n\n",
+   "no_code_left": true
+  }
+ }
+}

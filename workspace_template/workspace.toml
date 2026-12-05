@@ -40,7 +40,7 @@ days = [7, 28]                           # activity: number of runs in the last 
 base_model = ""                          # shared base model to continue from; empty = from scratch
 default_model = "builtin"                # scores all tests until there is an own model and min_failures failures: builtin | a .bin file | "" = off
 min_runs = 1                             # a test with fewer history runs has no history and skips the model
-min_failures = 10                        # failures needed before the model replaces the fixed score
+min_failures = 10                        # failures needed before the own model replaces the default model
 simulated = ""                           # file of simulated failing changes to train with; empty = none
 simulated_share = 0.25                   # their share of real + simulated commits
 simulated_weight = 0.5                   # weight of a simulated row; a real one weighs 1
@@ -60,6 +60,9 @@ overhead_s = 0.5                         # added to a test's duration in the eff
 url = "http://127.0.0.1:8080"            # any OpenAI-compatible server; Ollama: "http://127.0.0.1:11434"
 model = ""                               # model name, needed by Ollama only
 timeout_s = 600                          # longest wait for one answer
+
+[relevance]                              # optional: how the tags of a change and a test are compared
+formula = "cosine"                       # cosine | coverage (share of the change's tags the test has); see relevance.py
 
 [snapshots]                              # optional: what each step of the latest runs produced, to read
 keep = 100                               # runs kept, older ones are deleted; 0 = off

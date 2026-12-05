@@ -163,3 +163,96 @@ The 60 sampled changes were tagged again on the GPU with the filter (`llm_tag_au
 - rtdrive: 24 answers changed. By F1 per item, 20 got better and 3 worse. On the 18 changes with a real edit alone, precision went 0.34 -> 0.70 and recall 0.42 -> 0.50.
 - The gain comes mainly from removing the parenthesis-only noise of the generated rtdrive history. Recall rose little: about half of the correct tags are still missed.
 - Limits: the filter was designed after looking at this same sample, so these numbers may be optimistic for other changes. 30 items per project, one judge, about ±0.1.
+
+## Follow-up: cheap-model variants
+
+The same 30 changes per project and the same judgements, all on the local model. The prompt wording added for version 6 (the "Name the functionality ..." bullet and the sentence on listed users) was taken out again (tagger version 7); the cosmetic filter and the slot for listed users stay. Script `llm_tag_audit_data/retag4.py`, answers `retag_v_<variant>_<project>.json`, table `table4.py` (same counting as `score_retag.py`). Diff view is the A variant; F2 is the before/after view.
+
+| Variant | What | cJSON P / R | rtdrive P / R | No functional change matched (cJSON, rtdrive) | Tags per change | F1, both projects, temp 0 | F1 over 3 seeds, temp 0.4 |
+|---|---|---|---|---|---|---|---|
+| A | filter, old wording, no callers (baseline) | 0.67 / 0.44 | 0.66 / 0.50 | 12/16, 12/12 | 0.93 | 0.548 | 0.45 - 0.55 (mean 0.51) |
+| O | A with the area question exactly as in version 5 | 0.71 / 0.41 | 0.68 / 0.50 | 12/16, 12/12 | 0.87 | 0.550 | - |
+| B | A + direct callers listed | 0.74 / 0.49 | 0.58 / 0.47 | 12/16, 12/12 | 0.97 | 0.555 | 0.39 - 0.58 (mean 0.50) |
+| C | A + second question on sibling tags | 0.56 / 0.54 | 0.56 / 0.58 | 12/16, 12/12 | 1.30 | 0.561 | 0.46 - 0.58 (mean 0.54) |
+| D | A, general and platform tags only with evidence in the changed lines | 0.77 / 0.41 | 0.72 / 0.34 | 13/16, 12/12 | 0.67 | 0.504 | - |
+| E | C + D | 0.58 / 0.44 | 0.64 / 0.47 | 12/16, 12/12 | 0.98 | 0.522 | - |
+| F | changed functions before/after, no comments (flawed, see below) | 0.47 / 0.44 | 0.22 / 0.32 | 12/16, 12/12 | 1.53 | 0.351 | - |
+| F2 | F with the flaw fixed | 0.50 / 0.39 | 0.71 / 0.45 | 12/16, 12/12 | 0.93 | 0.489 | - |
+
+Three seeds (temperature 0.4), precision and recall as mean (lowest - highest):
+
+| Variant | cJSON precision | cJSON recall | rtdrive precision | rtdrive recall |
+|---|---|---|---|---|
+| A | 0.63 (0.60 - 0.66) | 0.42 (0.37 - 0.46) | 0.61 (0.50 - 0.67) | 0.44 (0.39 - 0.47) |
+| B | 0.66 (0.55 - 0.73) | 0.37 (0.27 - 0.46) | 0.58 (0.45 - 0.67) | 0.48 (0.39 - 0.53) |
+| C | 0.54 (0.48 - 0.59) | 0.48 (0.39 - 0.56) | 0.55 (0.50 - 0.59) | 0.57 (0.47 - 0.63) |
+
+**Result: no variant beats A beyond the seed spread, so A is the default** (`impact_notes` now lists no callers by default, depth 0).
+
+- C has the highest F1, 0.013 above A at temperature 0 and 0.02 above in the seed mean, while the seeds of one variant differ by about 0.1. What it does show is a trade: recall up by about 0.1, precision down by about 0.07, for one more call per change. Worth another look only if recall matters more than precision.
+- B: callers help cJSON and cost rtdrive at temperature 0; over the seeds nothing is left of it.
+- D raises precision and loses recall (rtdrive 0.50 -> 0.34): the evidence rules (word patterns per tag, in `retag4.py`) also remove right tags. E is worse than C.
+- F2 is below A. The first F run kept functions that differ only in redundant parentheses, which flooded rtdrive with tags; F2 drops them, strips comments, and shows the diff for every file whose changes the shown functions do not hold (all of it when no changed function is found).
+- Seed 1 is low for all three variants; with it included, the ranges are wide. At temperature 0 the same prompt is not fully repeatable either: O differs from the stored version 5 answers in 1 (cJSON) and 2 (rtdrive) of 30 items. So the earlier 0.72 / 0.44 and 0.70 / 0.50 are within that noise.
+- Limits: 30 changes per project, one judge; the D rules and the filter were written knowing this sample. Tests and the full evaluation were not run again.
+
+## Follow-up: larger comparison, and the choice (C)
+
+The 30 judged changes per project are too few to separate the variants, so every failing commit of both histories was tagged too (`llm_tag_audit_data/retag5.py`, answers in `retag_all_<project>.jsonl`, scoring `score5.py`; 2 of 624 commits gave no readable answer). Measure without a judge: tests ordered by the repository's tag overlap (column `relevance`) of the change tags with the stored test tags of 4 December; rank = share of passing tests below a failing test (0.5 = random, 1 = first), 282 cJSON and 278 rtdrive commits, judged ones left out. Difference to A with a 95 % paired bootstrap interval.
+
+| Variant | rank cJSON | rank rtdrive | both, difference to A | no overlap with any failing test (cJSON, rtdrive) | judged P / R cJSON | judged P / R rtdrive |
+|---|---|---|---|---|---|---|
+| tags of 4 December | 0.713 | 0.651 | -0.070 [-0.086, -0.055] | 44 %, 56 % | 0.71 / 0.41 | 0.26 / 0.42 |
+| A | 0.717 | 0.788 | 0 | 44 %, 25 % | 0.67 / 0.44 | 0.66 / 0.50 |
+| B callers | 0.666 | 0.759 | -0.040 [-0.055, -0.026] | 54 %, 31 % | 0.70 / 0.46 | 0.61 / 0.53 |
+| **C sibling question** | **0.766** | **0.810** | **+0.036 [+0.027, +0.046]** | 34 %, 20 % | 0.56 / 0.54 | 0.56 / 0.58 |
+| G check each tag again | 0.677 | 0.760 | -0.034 [-0.044, -0.024] | 54 %, 31 % | 0.71 / 0.37 | 0.89 / 0.45 |
+| H no area step | 0.669 | 0.770 | -0.033 [-0.048, -0.018] | 54 %, 28 % | 0.48 / 0.27 | 0.85 / 0.45 |
+| I describe first | 0.736 | 0.801 | +0.016 [+0.002, +0.031] | 37 %, 21 % | 0.65 / 0.41 | 0.69 / 0.53 |
+| vote of 3 | 0.713 | 0.790 | -0.001 [-0.006, +0.004] | 45 %, 24 % | 0.67 / 0.44 | 0.67 / 0.53 |
+| union of 3 | 0.737 | 0.799 | +0.016 [+0.009, +0.023] | 38 %, 22 % | 0.61 / 0.46 | 0.63 / 0.58 |
+| vote + C | 0.763 | 0.814 | +0.036 [+0.026, +0.047] | 33 %, 20 % | 0.56 / 0.54 | 0.57 / 0.61 |
+
+- **C is now the default** (tagger version 8): after the change tags, one more question offers the other tags of the same groups; those named are added as slight. It replaces the recommendation of A above, which rested on the small sample. It costs one call per change with a tag. On the judged sample the code gives the answers of the C run in 29 of 30 items in each project.
+- C trades precision for recall (judged items). For the ordering of tests the recall counts more. vote + C is no better than C and costs three times as much.
+- G raises precision a lot on rtdrive and still orders worse: a missing tag costs more than a wrong one.
+- Limits: the measure is the tag overlap alone, not the model's result; the test tags are those of the older tagger; commits of one history are not independent, so the intervals are likely too narrow. The full evaluation was not run again.
+
+## Follow-up: a second relevance formula ("coverage")
+
+`[relevance] formula = "coverage"` in `workspace.toml` (default stays `"cosine"`). It is the share of the change's rarity-weighted tag strength that the test has (main 1, slight 0.5), with a floor of 0.3 for any shared tag, 0.15 more if the test has all of them, and a small credit for a tag of the same group (0.25 inside the share; up to 0.15 when only groups are shared). General aspects stay out; platform groups give no credit. The constants were chosen by hand, nothing was fitted. Formula and constants: `modules/features/relevance.py`.
+
+Replay on stored tags, no model asked (`llm_tag_audit_data/replay_relevance.py`). "stored" = change and test tags of 4 December; "C" = change tags of today's tagger, test tags as stored.
+
+| Project, change tags | Rank per failing commit, cosine -> coverage | difference [95 %] | Failing pairs in the top 10 % | Failing pairs at score 0 |
+|---|---|---|---|---|
+| cJSON, stored | 0.717 -> 0.756 | +0.038 [+0.026, +0.051] | 34.1 -> 42.5 % | 56.7 -> 36.2 % |
+| rtdrive, stored | 0.650 -> 0.668 | +0.017 [+0.006, +0.030] | 25.1 -> 29.4 % | 74.3 -> 68.3 % |
+| cJSON, C | 0.763 -> 0.770 | +0.007 [-0.003, +0.017] | 38.2 -> 43.9 % | 50.3 -> 36.3 % |
+| rtdrive, C | 0.806 -> 0.823 | +0.017 [+0.007, +0.028] | 47.2 -> 52.6 % | 52.7 -> 46.3 % |
+
+Failure rate of a (change, test) pair by what they share (stored tags, all commits):
+
+| Shared | cJSON | rtdrive |
+|---|---|---|
+| nothing | 0.57 % of 79638 | 1.14 % of 78996 |
+| a group only | 3.59 % of 7391 | 0.99 % of 5865 |
+| some of the change's tags | 4.97 % of 1127 | 3.86 % of 2900 |
+| all of the change's tags | 11.58 % of 4345 | 7.85 % of 1542 |
+
+Failure rate by score (stored tags):
+
+| Score | cJSON cosine | cJSON coverage | rtdrive cosine | rtdrive coverage |
+|---|---|---|---|---|
+| 0 | 0.83 % | 0.57 % | 1.13 % | 1.14 % |
+| up to 0.25 | 10.74 % | 3.59 % | 3.01 % | 0.99 % |
+| 0.25 - 0.5 | 9.00 % | 1.08 % | 4.29 % | 3.27 % |
+| 0.5 - 0.75 | 10.02 % | 8.59 % | 4.91 % | 4.64 % |
+| above 0.75 | 12.41 % | 11.87 % | 9.24 % | 9.56 % |
+
+- **Coverage orders the failing tests better than the cosine** on these tag sets (both projects together: +0.028 [+0.019, +0.037] with stored tags, +0.012 [+0.004, +0.019] with C tags).
+- **The gain is the group credit.** With it set to 0, coverage is no better than the cosine (-0.002 stored, -0.007 C).
+- Group credit helps on cJSON (3.59 % against 0.57 %) and means nothing on rtdrive (0.99 % against 1.14 %).
+- The levels "nothing, some, all" separate well. The score itself is not monotonic on cJSON: 0.25 - 0.5 (464 pairs) fails less often than the group-only scores below it.
+- A change tag that no test carries is left out, as before, so it gives no group credit either.
+- Not measured: the model's result with the new column, and the fixed score of tests without history. The default stays `cosine` until that is run.

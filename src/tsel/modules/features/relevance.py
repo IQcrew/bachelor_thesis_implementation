@@ -7,6 +7,16 @@ ln(1 + tagged tests / tests with the tag). So a tag that most tests carry says l
 that names many tags does not give every test the full score. A change tag that no test carries
 cannot match and is left out. Missing if the tagger is off or the test has no tags.
 
+That is formula "cosine" ([relevance] formula), the default. Formula "coverage" asks how much of the
+change's tags the test has:
+  covered = Σ w(x) s_C(x) s_T(x) / Σ w(x) s_C(x) over the change's tags x that some test carries,
+where a test without x but with another tag of x's group counts s_T(x) = GROUP_MATCH. Then
+  a test with at least one of the change's tags: FLOOR + SPAN * covered, and FULL more if it has all
+  a test that only shares groups:                GROUP_ONLY * share of Σ w s_C whose group it shares
+  any other test:                                0
+So the more tags a change names, the less one match counts; one match stays clearly above none, and
+all of them clearly above all but one. Groups of platform tags give no credit.
+
 The overlap uses the tags of the project (area, object, platform) as one set. The general aspects
 (category "general") are left out of it; they enter only through `aspect_risk`.
 
@@ -24,6 +34,11 @@ from ...types import ChangeContext, FeatureTable, TestCase
 
 SLIGHT = 0.5
 GENERAL = "general"
+NO_GROUP_CREDIT = ("general", "platform")      # tag categories whose group says nothing about closeness
+FORMULAS = ("cosine", "coverage")
+# "coverage"; chosen by hand, not fitted
+FLOOR, SPAN, FULL = 0.3, 0.55, 0.15            # they add up to 1
+GROUP_MATCH, GROUP_ONLY = 0.25, 0.15
 # General aspects whose nature raises the chance that tests fail; the others are not counted.
 RISK_ASPECTS = ("boundaries_limits", "numeric_precision", "memory_buffers", "indexing_iteration",
                 "state_lifecycle", "timing", "interrupts_callbacks")
@@ -32,9 +47,16 @@ RISK_ASPECTS = ("boundaries_limits", "numeric_precision", "memory_buffers", "ind
 class Relevance:
     name, version = "relevance", "5"
 
+    def __init__(self, formula: str = "cosine"):
+        if formula not in FORMULAS:
+            raise ValueError(f"[relevance] formula must be one of {', '.join(FORMULAS)}, not {formula!r}")
+        self.formula = formula
+        if formula != "cosine":
+            self.version = f"{type(self).version}-{formula}"
+
     @classmethod
     def from_settings(cls, config):
-        return cls()
+        return cls(config.relevance.formula)
 
     def compute(self, ctx: ChangeContext, tests: list[TestCase]) -> FeatureTable:
         found = ctx.change_tags
@@ -43,10 +65,15 @@ class Relevance:
         risk = None if found is None else _aspect_risk(found.tags, found.slight)
         owns = [_strengths(test.tags, test.slight, general) for test in tests]
         weights = _weights(owns)
+        groups = {tag: group for tag, group in ctx.tag_groups.items()
+                  if ctx.tag_categories.get(tag) not in NO_GROUP_CREDIT}
         columns = ["relevance", "tag_change_count", "tag_test_count", "aspect_risk"]
         values = []
         for own in owns:
-            overlap = _overlap(change, own, weights)
+            if self.formula == "cosine":
+                overlap = _overlap(change, own, weights)
+            else:
+                overlap = _coverage(change, own, weights, groups)
             if overlap is None:      # no overlap to give, but the aspect risk is the change's own
                 values.append([None, None, None, risk])
             else:
@@ -75,6 +102,23 @@ def _overlap(change: dict[str, float] | None, test: dict[str, float],
     if change is None or not test:
         return None
     return min(1.0, sum(_shares(change, test, weights).values()))
+
+
+def _coverage(change: dict[str, float] | None, test: dict[str, float], weights: dict[str, float],
+              groups: dict[str, str]) -> float | None:
+    if change is None or not test:
+        return None
+    asked = _vector(change, weights)
+    if not asked:
+        return 0.0
+    total = sum(asked.values())
+    near = {groups[tag] for tag in test if tag in groups}
+    covered = sum(part * (test[tag] if tag in test else GROUP_MATCH if groups.get(tag) in near else 0.0)
+                  for tag, part in asked.items()) / total
+    matched = sum(tag in test for tag in asked)
+    if not matched:
+        return GROUP_ONLY * sum(part for tag, part in asked.items() if groups.get(tag) in near) / total
+    return min(1.0, FLOOR + SPAN * covered + (FULL if matched == len(asked) else 0.0))
 
 
 def _vector(strengths: dict[str, float], weights: dict[str, float]) -> dict[str, float]:

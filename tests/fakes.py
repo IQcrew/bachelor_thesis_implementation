@@ -92,7 +92,7 @@ class FakeLlm(Fake):
 
 
 class FakeTagger(Fake):
-    def tag_change(self, diff, tagset):
+    def tag_change(self, diff, tagset, impact=None):
         return t.ChangeTags([tag.name for tag in tagset.tags][:1], not diff.files)
 
     def tag_test(self, test, source, tagset):

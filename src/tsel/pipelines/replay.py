@@ -4,8 +4,8 @@ update (as D) with the recorded results. The first `warmup` commits are only upd
 The replay is one snapshot run with one summary; the select and update inside it write their own
 snapshot runs, so with `keep` runs only the newest ones stay.
 
-Measuring the predictions (README "Evaluation") is not part of this yet; each predicted commit
-keeps its campaign in its round.
+Replay does not measure the predictions (that is tsel evaluate); each predicted commit keeps its
+campaign in its round.
 """
 from collections.abc import Callable
 from dataclasses import dataclass

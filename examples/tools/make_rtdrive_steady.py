@@ -342,11 +342,6 @@ class Plan:
                     break
         return chosen
 
-    def revert(self, files: dict, kept: dict) -> None:
-        for (path, line), old in kept.items():
-            self.put(files, path, line, old)
-        kept.clear()
-
     def next(self, number: int, extra: dict[str, str]) -> tuple[str, str, list[str], int]:
         """(kind, commit, failed tests, number of faults)."""
         if self.bug and (self.wait == 0 or number == PULL_REQUESTS or extra):

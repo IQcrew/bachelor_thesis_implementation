@@ -15,9 +15,10 @@ class CachedTagger:
         self.tagger, self.cache, self.settings = tagger, cache, settings
         self.name, self.version = tagger.name, tagger.version
 
-    def tag_change(self, diff: Diff, tagset: TagSet) -> ChangeTags:
-        question = [[f.path, f.old_path, f.status, f.patch] for f in diff.files]
-        return self._answer(ChangeTags, question, tagset, lambda: self.tagger.tag_change(diff, tagset))
+    def tag_change(self, diff: Diff, tagset: TagSet, impact: list[str] | None = None) -> ChangeTags:
+        question = [[f.path, f.old_path, f.status, f.patch] for f in diff.files] + [impact or []]
+        return self._answer(ChangeTags, question, tagset,
+                            lambda: self.tagger.tag_change(diff, tagset, impact))
 
     def classify_change(self, diff: Diff) -> ChangeLabels:
         question = [[f.path, f.old_path, f.status, f.patch] for f in diff.files]

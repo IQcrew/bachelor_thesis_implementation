@@ -1,0 +1,231 @@
+{
+ "b6a5bfbcd766316a1fdc815394ae016fc8443d3f": {
+  "tags": [
+   "argument_validation",
+   "boundaries_limits"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "896ff6a76224a223630b1f31e534fa2c8c76941c": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "dba1a20159ed6e8b69d106e163fbe042578d8026": {
+  "tags": [
+   "pwm_start_stop_outputs"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "c2736bdcb7b9ac5335dc3b398aa6e3941d225e4b": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "8a11aa8e945900f24620649b03dec7bca361e4f1": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "78009c8e45697bdf063ca06a4ec0dc20faf82e53": {
+  "tags": [
+   "biquad_filter"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "da3bc3ab5e13c65ef7c0677fcba4b5c554703c60": {
+  "tags": [
+   "interrupts_callbacks"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "993a3b2393fbc6641ea9957afaab3f051e333ba1": {
+  "tags": [
+   "pi_limits_windup"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "513e5553c688cda125ac62c8b5e10e87f3c2d54e": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "14c7fbdef11f63f2c39ddfa6db90670e3fd52084": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "5eebc349f9814f5bdbd47cadbb0db6239a241076": {
+  "tags": [
+   "audio_gain",
+   "audio_fade",
+   "audio_mute_equalizer"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "1955ed8fbe7d391c74aca88a9424106931c610a8": {
+  "tags": [
+   "state_lifecycle",
+   "pi_control",
+   "pi_limits_windup"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "69430f0286b34c215b85ee1c3d29818ef39b7b93": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "c535e6f558cb000f3a224909e83e1b690c44b8f3": {
+  "tags": [
+   "numeric_precision",
+   "sign_saturate_clamp"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "9bb7f4e2ed0e334692f0017f7943bf2f0620ddc4": {
+  "tags": [
+   "ring_buffer_put_get"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "667393b6b45220761e7afadfe30b35d9cfb6ef6e": {
+  "tags": [
+   "sine_cosine",
+   "numeric_types"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "165b8463c8996dbc2e3ccb0c3cc36d6d73494ad8": {
+  "tags": [
+   "sai_streaming"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "f3f81947bbc2e0d7b6d823f6acfba9cfaa35e8a7": {
+  "tags": [
+   "boundaries_limits",
+   "numeric_precision"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "3f1e79a7feb1f9447490f5a11525802c58a5f955": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "c731353d31af1bbe0b24cb4e5c27d50bf0afdba2": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "0589e10e11d47b5d157998a72ab4ab30c1528745": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "09563e0357e619b45d1fca1c992dab0a4786482b": {
+  "tags": [
+   "irq_locking"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "612184c4231db6e0d724209d0c04202c6c1249ce": {
+  "tags": [
+   "numeric_precision",
+   "sign_saturate_clamp"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "d71ae6d50e312d990316c1cdefb62bdfa699a765": {
+  "tags": [
+   "numeric_precision",
+   "divide_sqrt",
+   "numeric_types"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "e777e9f9324ba9583920f6593d754aeb07d265de": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "368b0d80cb1a7de0ac9eae643c6921f1fa66d457": {
+  "tags": [
+   "numeric_precision",
+   "sine_cosine"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "85fd6def2500debc456a976cb9f6d839f22447cf": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "8117e8d0c4af10b594747c0eadf4bfcb150c200d": {
+  "tags": [
+   "sai_clock_format"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "f214456fbb167ad9f8ab120180e541e9837a2996": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "141522a8215e5e81a025686b7b856e6f0249d39a": {
+  "tags": [
+   "space_vector_modulation",
+   "voltage_vector_limit"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ }
+}

@@ -100,5 +100,75 @@ class ColumnsTest(unittest.TestCase):
         self.assertEqual(self.compute(None)[0].columns, self.compute(t.ChangeTags([]))[0].columns)
 
 
+class CoverageTest(unittest.TestCase):
+    """The formula "coverage". Every tag below is on one test unless said otherwise, so all weigh the same."""
+    GROUPS = {"send": "uart", "receive": "uart", "period": "timer", "count": "timer",
+              "pin": "gpio", "clock": "platform", "dma": "platform"}
+
+    def scores(self, change, *tests, slight=(), categories=None):
+        names = [A, B, C]
+        found = [case(names[i], tags=list(tags)) for i, tags in enumerate(tests)]
+        table = Relevance("coverage").compute(
+            context(change_tags=t.ChangeTags(list(change), False, list(slight)), tag_groups=self.GROUPS,
+                    tag_categories=categories or {}), found)
+        return [row[0] for row in table.values]
+
+    def test_one_of_one_is_full_and_one_of_many_is_less(self):
+        one = self.scores(["send"], ["send"], ["pin"])
+        many = self.scores(["send", "period", "pin"], ["send"], ["period"], ["pin"])
+        self.assertEqual(one, [1.0, 0.0])
+        self.assertAlmostEqual(many[0], 0.3 + 0.55 / 3)
+
+    def test_one_match_is_clearly_above_none_even_among_many(self):
+        change = [f"tag{i}" for i in range(12)]
+        found = self.scores(change, ["tag0"], ["other"], change)
+        self.assertGreaterEqual(found[0] - found[1], 0.3)
+
+    def test_all_is_clearly_above_all_but_one(self):
+        change = [f"tag{i}" for i in range(8)]
+        found = self.scores(change, change, change[:-1])
+        self.assertAlmostEqual(found[0], 1.0)
+        self.assertGreater(found[0] - found[1], 0.15)
+
+    def test_a_tag_of_the_same_group_gives_some_credit(self):
+        only_group, other = self.scores(["send"], ["receive"], ["pin"])
+        self.assertEqual((only_group, other), (0.0, 0.0))             # the change tag is on no test
+        found = self.scores(["send"], ["send"], ["receive"], ["pin"])
+        self.assertAlmostEqual(found[1], 0.15)
+        self.assertEqual(found[2], 0.0)
+        partial = self.scores(["send", "period"], ["send", "count"], ["send"], ["period"])
+        self.assertGreater(partial[0], partial[1])
+
+    def test_platform_groups_give_no_credit(self):
+        found = self.scores(["clock"], ["clock"], ["dma"], categories={"clock": "platform", "dma": "platform"})
+        self.assertEqual(found, [1.0, 0.0])
+
+    def test_strengths_of_both_sides_count(self):
+        tests = [case(A, tags=["send"], slight=["send"]), case(B, tags=["send"]), case(C, tags=["pin"])]
+        found = Relevance("coverage").compute(context(change_tags=t.ChangeTags(["send", "pin"])), tests)
+        self.assertGreater(found.values[1][0], found.values[0][0])
+        tests = [case(A, tags=["send"]), case(B, tags=["pin"]), case(C, tags=[])]
+        found = Relevance("coverage").compute(
+            context(change_tags=t.ChangeTags(["send", "pin"], False, ["pin"])), tests)
+        self.assertGreater(found.values[0][0], found.values[1][0])
+        self.assertIsNone(found.values[2][0])
+
+    def test_general_aspects_stay_out(self):
+        found = self.scores(["send", "timing"], ["send", "timing"], ["pin", "timing"],
+                            categories={"timing": "general"})
+        self.assertEqual(found, [1.0, 0.0])
+
+    def test_missing_without_the_tagger_and_zero_without_tags(self):
+        self.assertEqual(self.scores([], ["send"]), [0.0])
+        table = Relevance("coverage").compute(context(change_tags=None), [case(A, tags=["send"])])
+        self.assertIsNone(table.values[0][0])
+
+    def test_the_formula_is_named_in_the_version(self):
+        self.assertEqual(Relevance().version, "5")
+        self.assertEqual(Relevance("coverage").version, "5-coverage")
+        with self.assertRaises(ValueError):
+            Relevance("other")
+
+
 if __name__ == "__main__":
     unittest.main()

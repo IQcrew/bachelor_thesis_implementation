@@ -113,6 +113,12 @@ class LlmSettings:
 
 
 @dataclass
+class RelevanceSettings:
+    """The optional [relevance] section."""
+    formula: str = "cosine"     # tag overlap of a change and a test: cosine | coverage
+
+
+@dataclass
 class SnapshotSettings:
     """The optional [snapshots] section: what each step of the latest runs produced."""
     keep: int = 100             # runs kept; 0 = no snapshots
@@ -129,6 +135,7 @@ class Config:
     campaign: CampaignConfig
     llm: LlmSettings = field(default_factory=LlmSettings)
     snapshots: SnapshotSettings = field(default_factory=SnapshotSettings)
+    relevance: RelevanceSettings = field(default_factory=RelevanceSettings)
     workspace: Path = field(default=Path("."))
 
     def resolve(self, text: str) -> Path:
@@ -149,7 +156,7 @@ def load_config(workspace: Path | str) -> Config:
     sections = {f.name: f.type for f in fields(Config) if f.name != "workspace"}
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8-sig"))
-        optional = {"llm", "snapshots"}
+        optional = {"llm", "snapshots", "relevance"}
         required = set(sections) - optional
         if not required <= set(raw) <= set(sections):
             raise ValueError(f"expected the sections {sorted(required)} and optionally {sorted(optional)}, got {sorted(raw)}")
@@ -169,6 +176,8 @@ def _check(config: Config) -> None:
         raise ValueError("[project] register_block_forms may hold cast and address")
     if not 0 <= config.risk.simulated_share < 1 or not config.risk.simulated_weight > 0:
         raise ValueError("[risk] needs 0 <= simulated_share < 1 and simulated_weight above 0")
+    if config.relevance.formula not in ("cosine", "coverage"):
+        raise ValueError("[relevance] formula must be cosine or coverage")
     if config.snapshots.keep < 0:
         raise ValueError("[snapshots] keep must be 0 or more")
     c = config.campaign

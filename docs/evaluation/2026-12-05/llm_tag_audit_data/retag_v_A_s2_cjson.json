@@ -1,0 +1,232 @@
+{
+ "d75ded5e21a9ffc53c2d1da0cded97427b2a4701": {
+  "tags": [
+   "compare"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "a3206bc51ee31cca608351699bdcdb44ef7b439b": {
+  "tags": [
+   "numeric_precision",
+   "number_items",
+   "type_checks",
+   "c_library_calls",
+   "floating_point"
+  ],
+  "slight": [
+   "type_checks",
+   "c_library_calls"
+  ],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "7a9e52688aa66e51a476638146a2a7392096e19c": {
+  "tags": [
+   "merge_patch_apply"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "5f79170ed7a98c66df77d65ddabac4d81e00df9a": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": false
+ },
+ "d914d298690e44415d0d18f041675fbe956ec4d1": {
+  "tags": [
+   "print_formatting"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "8d291b3c62930a8d419c23434cfffc1008c22417": {
+  "tags": [
+   "numeric_precision"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "ed4a98672adc3d3c5e4adb7e15fba0257ef9a414": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": false
+ },
+ "10001884e14df03bf350f626c167f252bbc274a8": {
+  "tags": [
+   "null_bool_items",
+   "type_checks"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "9cc1e7c1eefc2e3159f6c1867a7e4d817b982806": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "5f4bfe05bdc914311e90edc8a630c8d29e79851e": {
+  "tags": [
+   "patch_add_remove"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "56625b0f2fad249bc1b6c39f8d2beaade2212954": {
+  "tags": [
+   "parse_unicode"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "afaf2f323db866647529a417d7c7c0d2764f111a": {
+  "tags": [
+   "detach_item",
+   "replace_item",
+   "item_nodes",
+   "tree_links"
+  ],
+  "slight": [
+   "item_nodes"
+  ],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "0c18223891dd579130a6c95592972ef996b8f713": {
+  "tags": [
+   "patch_generate"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "997208bc637a34ac05d7a502d8a5488df1262ba6": {
+  "tags": [
+   "delete_item"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "d8abce8a4c751741a58cf46713692722ec999579": {
+  "tags": [
+   "numeric_precision"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "130d445cef9d575fcf6ada8b7957f0a60761ba7d": {
+  "tags": [
+   "memory_buffers",
+   "parse_objects",
+   "parse_errors"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "17dc47caa915742a5153889b1635a3bb8c1b82cd": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": false
+ },
+ "a2a6276059a08f96023296fe34e5cc1190623bcb": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": true
+ },
+ "4edd69028c9f2e85eae167d11383b9b7466128a3": {
+  "tags": [
+   "merge_patch_apply"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "1646c8ec1e539a60a33ec8db87516a1e6c3aa6c1": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": false
+ },
+ "eae8ea2bf6f3fa44d13ea6df4edb8d31361bb9a8": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": false
+ },
+ "598a6f39478782570241fea887e2126363d017ef": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": false
+ },
+ "0cdbcd47879aeb335355d62f63ccc25b59203679": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": false
+ },
+ "ec7916f50418feb4a23bf43a7af626d946bc7a29": {
+  "tags": [
+   "parse_whitespace_bom"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "1cffdb5f04029e8197127570f62bd9481de1939c": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": false
+ },
+ "785a6167a96b02d779a55f7e5b6ebb009de864ef": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": false
+ },
+ "9df7dac067794aed94633b082265f9a6fc5fbca6": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": false
+ },
+ "770948a28f13bfaee780eb8d25b1df151b62a60d": {
+  "tags": [],
+  "slight": [],
+  "no_functional_change": true,
+  "no_call": false
+ },
+ "733065a966427c1a6a42aa813bc157185868d6e6": {
+  "tags": [
+   "numeric_precision",
+   "memory_buffers"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ },
+ "79876e2d5c029a6fabf34ecbb635e099153fee40": {
+  "tags": [
+   "c_library_calls"
+  ],
+  "slight": [],
+  "no_functional_change": false,
+  "no_call": false
+ }
+}

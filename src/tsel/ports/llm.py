@@ -20,8 +20,9 @@ class LlmClient(Module, Protocol):
 class Tagger(Module, Protocol):
     """Assign tags from the fixed set."""
 
-    def tag_change(self, diff: Diff, tagset: TagSet) -> ChangeTags:
-        """With the "no functional change" flag."""
+    def tag_change(self, diff: Diff, tagset: TagSet, impact: list[str] | None = None) -> ChangeTags:
+        """With the "no functional change" flag. impact: one line per changed function, saying what
+        uses it (from the call graph); the tagger may name the features of those users as slight."""
 
     def classify_change(self, diff: Diff) -> ChangeLabels:
         """Its kind, from the closed list; asked only if the change_labels inputs are on."""

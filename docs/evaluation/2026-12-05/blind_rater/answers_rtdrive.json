@@ -1,0 +1,228 @@
+{
+ "c00": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c01": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c02": {
+  "main": [
+   "divide_sqrt"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c03": {
+  "main": [
+   "pwm_fault_input",
+   "pwm_start_stop_outputs"
+  ],
+  "slight": [
+   "motor_fault_handling"
+  ],
+  "no_functional_change": false
+ },
+ "c04": {
+  "main": [
+   "audio_mute_equalizer",
+   "irq_dispatch_priority",
+   "indexing_iteration"
+  ],
+  "slight": [
+   "biquad_filter",
+   "audio_render",
+   "irq_enable_pending"
+  ],
+  "no_functional_change": false
+ },
+ "c05": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c06": {
+  "main": [
+   "voltage_vector_limit"
+  ],
+  "slight": [
+   "space_vector_modulation"
+  ],
+  "no_functional_change": false
+ },
+ "c07": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c08": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c09": {
+  "main": [
+   "divide_sqrt",
+   "boundaries_limits"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c10": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c11": {
+  "main": [
+   "dma_half_done_events"
+  ],
+  "slight": [
+   "irq_enable_pending",
+   "irq_dispatch_priority"
+  ],
+  "no_functional_change": false
+ },
+ "c12": {
+  "main": [
+   "sine_cosine"
+  ],
+  "slight": [
+   "frame_transforms"
+  ],
+  "no_functional_change": false
+ },
+ "c13": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c14": {
+  "main": [
+   "irq_locking",
+   "irq_dispatch_priority"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c15": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c16": {
+  "main": [
+   "biquad_filter"
+  ],
+  "slight": [
+   "audio_mute_equalizer"
+  ],
+  "no_functional_change": false
+ },
+ "c17": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c18": {
+  "main": [
+   "pi_limits_windup"
+  ],
+  "slight": [
+   "pi_control",
+   "motor_current_loop"
+  ],
+  "no_functional_change": false
+ },
+ "c19": {
+  "main": [
+   "ring_buffer_bulk",
+   "indexing_iteration"
+  ],
+  "slight": [
+   "audio_render"
+  ],
+  "no_functional_change": false
+ },
+ "c20": {
+  "main": [
+   "adc_averaging_calibration",
+   "argument_validation"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c21": {
+  "main": [
+   "sai_streaming"
+  ],
+  "slight": [
+   "sai_transmit"
+  ],
+  "no_functional_change": false
+ },
+ "c22": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c23": {
+  "main": [
+   "sai_clock_format"
+  ],
+  "slight": [
+   "memory_mapped_registers",
+   "peripheral_clocks"
+  ],
+  "no_functional_change": false
+ },
+ "c24": {
+  "main": [
+   "frame_transforms",
+   "numeric_precision"
+  ],
+  "slight": [
+   "space_vector_modulation"
+  ],
+  "no_functional_change": false
+ },
+ "c25": {
+  "main": [
+   "sine_cosine",
+   "boundaries_limits"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c26": {
+  "main": [
+   "motor_current_loop",
+   "state_lifecycle"
+  ],
+  "slight": [
+   "pi_control",
+   "motor_start_stop"
+  ],
+  "no_functional_change": false
+ },
+ "c27": {
+  "main": [
+   "divide_sqrt"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c28": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c29": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ }
+}

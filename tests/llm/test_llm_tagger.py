@@ -274,7 +274,7 @@ class TwoStepTest(unittest.TestCase):
     """A tag set with groups: first the areas, then the tags of those only."""
 
     def test_only_the_tags_of_the_chosen_areas_are_offered(self):
-        made, client = tagger('{"areas": ["hardware"]}', change(["uart"]))
+        made, client = tagger('{"areas": ["hardware"]}', change(["uart"]), change([]))
         self.assertEqual(made.tag_change(DIFF, GROUPED).tags, ["uart"])
         for expected in ("- hardware: timer, uart", "- core: memory", "+int baud = 115200;"):
             self.assertIn(expected, client.prompts[0])
@@ -311,7 +311,7 @@ class RegistryTest(unittest.TestCase):
     def test_built_with_a_given_client(self):
         client = ScriptedClient(change([], True))
         made = registry.create("tagger", "llm_tagger", client)
-        self.assertEqual((made.name, made.version), ("llm_tagger", "5"))
+        self.assertEqual((made.name, made.version), ("llm_tagger", "8"))
         made.tag_change(DIFF, TAGS)
         self.assertEqual(len(client.prompts), 1)
 
@@ -330,3 +330,35 @@ class CosmeticChangeTest(unittest.TestCase):
         made.tag_change(t.Diff("x", "y", [cosmetic] + DIFF.files), TAGS)
         self.assertNotIn("drv/a.c", client.prompts[0])
         self.assertIn("+int baud = 115200;", client.prompts[0])
+
+
+class ImpactTest(unittest.TestCase):
+    def test_users_are_listed_in_both_questions(self):
+        groups = t.TagSet([t.Tag("timer", "timers", group="drivers"), t.Tag("uart", "serial", group="drivers"),
+                           t.Tag("math", "math", group="lib")])
+        made, client = tagger(json.dumps({"areas": ["lib", "drivers"]}), change(["math"], slight=["uart"]), change([]))
+        made.tag_change(DIFF, groups, ["q15_sqrt (src/math.c) is used by: svm_limit (src/svm.c)"])
+        for prompt in client.prompts[:2]:
+            self.assertIn("q15_sqrt (src/math.c) is used by: svm_limit (src/svm.c)", prompt)
+
+    def test_no_users_no_block(self):
+        made, client = tagger(change(["uart"]))
+        made.tag_change(DIFF, TAGS)
+        self.assertNotIn("the functions that use them", client.prompts[0])
+
+
+class SiblingTest(unittest.TestCase):
+    TAGS = t.TagSet([t.Tag("send", "sending", group="uart"), t.Tag("receive", "receiving", group="uart"),
+                     t.Tag("period", "timer period", group="timer")])
+
+    def test_further_tags_of_the_same_group_are_slight(self):
+        made, client = tagger(json.dumps({"areas": ["uart"]}), change(["send"]), change([], slight=["receive"]))
+        found = made.tag_change(DIFF, self.TAGS)
+        self.assertEqual((found.tags, found.slight), (["send", "receive"], ["receive"]))
+        self.assertIn("receive: receiving", client.prompts[2])
+        self.assertNotIn("period", client.prompts[2])
+
+    def test_no_second_question_without_a_tag(self):
+        made, client = tagger(json.dumps({"areas": ["uart"]}), change([], True))
+        made.tag_change(DIFF, self.TAGS)
+        self.assertEqual(len(client.prompts), 2)

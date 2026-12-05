@@ -8,7 +8,7 @@ from ..modules.risk.fixed_score import as_column
 from ..ports.features import FeatureProvider
 from ..ports.snapshot import SnapshotRun
 from ..types import ChangeContext, FeatureTable, TestCase, TestId, TestRun
-from .common import analyse, classify
+from .common import analyse, classify, impact_notes
 from .experiment import Experiment
 
 HISTORY = "history"             # the input group that is computed again for every setting
@@ -62,7 +62,7 @@ def collect(exp: Experiment, base: str, head: str, outcomes: list[TestRun], main
                 tagged = tools.tagger.tag_test(test, analysis.sources.get(found.file, ""), tagset)
                 test.tags, test.slight = tagged.tags, tagged.slight
         tests.append(test)
-    change_tags = tools.tagger.tag_change(analysis.diff, tagset) if tools.tagger else None
+    change_tags = tools.tagger.tag_change(analysis.diff, tagset, impact_notes(analysis)) if tools.tagger else None
     context = ChangeContext(base, info, analysis.diff, analysis.changed, analysis.index, change_tags,
                             [], main_before, analysis.old_index,
                             {tag.name: tag.group for tag in tagset.tags if tag.group},

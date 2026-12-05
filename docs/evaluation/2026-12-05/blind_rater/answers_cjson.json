@@ -1,0 +1,228 @@
+{
+ "c00": {
+  "main": [
+   "print_objects",
+   "print_formatting"
+  ],
+  "slight": [
+   "print_buffer_growth"
+  ],
+  "no_functional_change": false
+ },
+ "c01": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c02": {
+  "main": [
+   "delete_item",
+   "memory_buffers"
+  ],
+  "slight": [
+   "detach_item"
+  ],
+  "no_functional_change": false
+ },
+ "c03": {
+  "main": [
+   "merge_patch_generate"
+  ],
+  "slight": [
+   "memory_buffers"
+  ],
+  "no_functional_change": false
+ },
+ "c04": {
+  "main": [
+   "parse_unicode"
+  ],
+  "slight": [
+   "parse_strings"
+  ],
+  "no_functional_change": false
+ },
+ "c05": {
+  "main": [
+   "patch_invalid",
+   "error_handling"
+  ],
+  "slight": [
+   "patch_add_remove",
+   "patch_replace",
+   "patch_move_copy",
+   "patch_test_operation"
+  ],
+  "no_functional_change": false
+ },
+ "c06": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c07": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c08": {
+  "main": [
+   "patch_generate",
+   "argument_validation"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c09": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c10": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c11": {
+  "main": [
+   "patch_move_copy",
+   "memory_buffers"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c12": {
+  "main": [],
+  "slight": [
+   "parse_options",
+   "parse_objects",
+   "parse_errors"
+  ],
+  "no_functional_change": true
+ },
+ "c13": {
+  "main": [
+   "merge_patch_apply"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c14": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c15": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c16": {
+  "main": [
+   "floating_point",
+   "numeric_precision"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c17": {
+  "main": [
+   "print_numbers",
+   "print_non_finite",
+   "floating_point",
+   "numeric_precision"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c18": {
+  "main": [
+   "type_checks"
+  ],
+  "slight": [
+   "string_items",
+   "value_getters"
+  ],
+  "no_functional_change": false
+ },
+ "c19": {
+  "main": [
+   "pointer_lookup",
+   "argument_validation"
+  ],
+  "slight": [
+   "patch_add_remove"
+  ],
+  "no_functional_change": false
+ },
+ "c20": {
+  "main": [],
+  "slight": [
+   "floating_point"
+  ],
+  "no_functional_change": true
+ },
+ "c21": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c22": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c23": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c24": {
+  "main": [
+   "public_declarations",
+   "compiler_portability"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c25": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c26": {
+  "main": [
+   "tree_links",
+   "parse_arrays",
+   "parse_objects",
+   "detach_item",
+   "replace_item"
+  ],
+  "slight": [
+   "add_to_array",
+   "delete_item",
+   "indexing_iteration"
+  ],
+  "no_functional_change": false
+ },
+ "c27": {
+  "main": [
+   "parse_whitespace_bom",
+   "parse_arrays"
+  ],
+  "slight": [],
+  "no_functional_change": false
+ },
+ "c28": {
+  "main": [],
+  "slight": [],
+  "no_functional_change": true
+ },
+ "c29": {
+  "main": [],
+  "slight": [
+   "compiler_portability"
+  ],
+  "no_functional_change": true
+ }
+}

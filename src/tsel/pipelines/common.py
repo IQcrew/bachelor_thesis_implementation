@@ -34,6 +34,40 @@ class Inputs:
     runs: list[TestRun]                 # older than the change
 
 
+MAX_CHANGED, MAX_USERS = 8, 8
+
+
+def impact_notes(analysis: "Analysis", depth: int = 0) -> list[str]:
+    """One line per changed function or macro (not in a test file): what uses it, `depth` levels up
+    in the call graph (0 = no lines at all). Tests and the changed one itself are not named."""
+    if depth < 1:
+        return []
+    tests = {found.file for found in analysis.found}
+    by_key = {e.key: e for e in analysis.index.entities}
+    kinds = ("function", "isr", "macro")
+    notes = []
+    for entity in analysis.changed:
+        if entity.file in tests or entity.kind not in kinds:
+            continue
+        seen, level, users = {entity.key}, [entity.key], []
+        for _ in range(depth):
+            following = []
+            for key in level:
+                for user_key in analysis.index.referenced_by.get(key, ()):
+                    user = by_key.get(user_key)
+                    if user_key in seen or user is None or user.file in tests or user.kind not in kinds:
+                        continue
+                    seen.add(user_key)
+                    following.append(user_key)
+                    users.append(f"{user.name} ({user.file})")
+            level = following
+        users = users[:MAX_USERS]
+        notes.append(f"{entity.name} ({entity.file}) is used by: " + (", ".join(users) if users else "no other function"))
+        if len(notes) == MAX_CHANGED:
+            break
+    return notes
+
+
 def parent_of(commit: CommitInfo) -> str:
     return commit.parents[0] if commit.parents else ""
 
@@ -95,7 +129,7 @@ def build_inputs(tools: Tools, analysis: Analysis, run: SnapshotRun) -> Inputs:
                 tagged = tools.tagger.tag_test(test, analysis.sources.get(found.file, ""), tagset)
                 test.tags, test.slight = tagged.tags, tagged.slight
         tests.append(test)
-    change_tags = tools.tagger.tag_change(analysis.diff, tagset) if tools.tagger else None
+    change_tags = tools.tagger.tag_change(analysis.diff, tagset, impact_notes(analysis)) if tools.tagger else None
     run.step("change_tags", change_tags)
     labels = classify(tools, analysis.diff)
     if labels is not None:

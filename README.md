@@ -1,934 +1,591 @@
-# Choosing Tests under a Time Limit: prototype
+# tsel: choosing tests under a time limit (prototype)
 
-Prototype of the tool from the bachelor thesis *Choosing Tests under a Time Limit* (FI MU).
-For a code change in a C project, it estimates how likely each test is to fail and picks the tests that fit a time budget `B`.
-It runs offline, as a command-line tool on a workspace folder. The prototype runs on Windows; nothing may block a Linux version.
+Prototype of the tool from the bachelor thesis *Choosing Tests under a Time Limit* (FI MU). For a code change in a C project it estimates how likely each test is to fail and picks the tests to run. Offline command-line tool on a workspace folder. Runs on Windows; nothing may block a Linux version.
 
-This README is the single design document. How to install and use the tool: [MANUAL.md](MANUAL.md). Formats between the modules, with examples: [docs/data_flow.md](docs/data_flow.md). Measured results: [docs/evaluation/](docs/evaluation/summary.md).
+| Document | Content |
+|---|---|
+| this file | design: what the tool does and how |
+| [MANUAL.md](MANUAL.md) | how to install and use it |
+| [docs/data_flow.md](docs/data_flow.md) | formats passed between the modules |
+| [examples/README.md](examples/README.md) | example projects and their generators |
+| [docs/evaluation/](docs/evaluation/2026-12-05/summary.md) | measured results (this file holds none) |
 
 ## Scores
 
-Relevance → risk → efficiency:
+| Score | What it is |
+|---|---|
+| relevance (language model + arithmetic), 0-1 | how much the tags of the change and of a test overlap. A model input, not a failure probability |
+| risk `r(t)`, 0-1 | estimated probability that test `t` fails on this change. `theta_lo`, `theta_hi` apply to it |
+| fixed score, 0-1 | hand-set score from static analysis and relevance. Stands in for the risk where no model can be used. Not a probability |
+| efficiency (campaign builder) | by default `r / (d + o)`: risk per second. `d` = test duration, `o` = `overhead_s` (default 0.5 s: start, setup, result handling) |
 
-- **Relevance score** (language model), 0-1: how likely the change affects a test. An input of the model, not a failure probability. It comes from tag overlap, see "Relevance by tags".
-- **Risk score** `r(t)` (ML model), 0-1: estimated probability that the test fails on this change; `theta_lo` and `theta_hi` apply to it. For a test without history the **fixed score** (static analysis and relevance) plays this role; while the workspace has too few failures the **default model** does ("Default model").
-- **Efficiency score** (campaign builder): by default `r(t) / (d(t) + o)`, failure probability per second of test time, where `o` = `overhead_s` (default 0.5 s) stands for what a test costs besides its run: start, setup, result handling. The budget `B` and every time reported stay the real durations. Other scores are a setting (`[campaign] score`): `linear`, `duration_power` (`r / c^p`), `risk_power` (`r^k / c`), `hazard` (`-ln(1 - r) / c^p`), with `c = d + o`; `stretch` lets tests of risk ≥ `stretch_risk` run past `B` by that share of it. Measured in [docs/evaluation/campaign_score.md](docs/evaluation/campaign_score.md).
+The overhead is used in the score only. Budgets and reported times are real durations.
 
-## Model inputs
+**Which risk a test gets:**
 
-One row per (change, test) pair, **27 columns** (current code, `src/tsel/modules/features/`). A missing value stays missing; XGBoost handles it. No column names a test, a file or a tag, so the tag set can be edited at any time. A group is switched off by removing it from `[modules] features`.
-
-| # | Column | Group | Meaning |
-|---:|---|---|---|
-| 1 | `failure_rate_last_20` | history | (failures + 1) / (runs + 2) over the last 20 runs of the test; missing without runs |
-| 2 | `failure_rate_last_100` | history | the same over the last 100 runs |
-| 3 | `runs_last_7_days` | history | runs of the test in the last 7 days |
-| 4 | `runs_last_28_days` | history | runs of the test in the last 28 days |
-| 5 | `commits_since_failure` | history | commits on main since the test last failed; missing if it never failed |
-| 6 | `static_path` | static graph | 1 if any changed entity reaches the test in the dependency graph, else 0 |
-| 7-9 | `distance_min`, `_median`, `_max` | static graph | shortest path from a changed entity to the test (1 = the test uses it directly; 0 = the test itself changed) |
-| 10-12 | `tree_size_min`, `_median`, `_max` | static graph | entities that depend on the changed entity, directly or indirectly |
-| 13-15 | `max_outdegree_min`, `_median`, `_max` | static graph | most entities used by one entity on the shortest path |
-| 16-18 | `paths_min`, `_median`, `_max` | static graph | number of different paths to the test (capped at 10^15) |
-| 19-21 | `interface_paths_min`, `_median`, `_max` | static graph | the same, 0 if the changed entity is `static` |
-| 22 | `fixed_score` | fixed score | hand-set score, 0-1: mean of 1 / distance and `relevance`; lets the model learn when to trust it |
-| 23 | `relevance` | tags (LLM) | tag overlap of the change and the test, 0-1, see "Relevance by tags" |
-| 24 | `tag_change_count` | tags (LLM) | number of tags of the change |
-| 25 | `tag_test_count` | tags (LLM) | number of tags of the test |
-| 26 | `aspect_risk` | tags (LLM) | per change: how many of 7 risky general aspects it has, a slightly touched one counting 0.5 |
-| 27 | `change_scope` | change (computed) | 0 one function, 1 one module (files of one name), 2 more; from the diff |
-
-- Columns 7-21 are the minimum, median and maximum over the changed entities that reach the test; all are missing when none does (`static_path` is then 0). Details: "`static_graph` inputs".
-- Columns 24-27 are the same for every test of a change. They shift the risk of the whole change, which average mode turns into more or less test time for it.
-- The risky aspects of `aspect_risk` are `boundaries_limits`, `numeric_precision`, `memory_buffers`, `indexing_iteration`, `state_lifecycle`, `timing` and `interrupts_callbacks`; other general aspects are not counted.
-- Columns 7-21 go through `input_transform` before the model sees them ("Pre-processing"). Duration is not an input.
-- The history windows (`windows`, `days`) are workspace settings; `runs_last_7_days` and `runs_last_28_days` stay on.
-- Importance of the columns: [docs/evaluation/feature_importance.md](docs/evaluation/feature_importance.md).
+| Situation | Risk comes from |
+|---|---|
+| no own model yet, or fewer than `min_failures` failures in the history | default model, all tests (fixed score if the default model is off) |
+| own model, test with at least `min_runs` history runs | own model |
+| own model, test with fewer runs | fixed score |
 
 ## Default model
 
-A workspace without its own model scores its tests with the **default model** instead of the fixed score. It is on by default.
-
 | | |
 |---|---|
-| Files | `src/tsel/models/default_c.bin` (the model), `default_c.json` (its metadata), `default_c.md` (how it was made) |
-| Used | until the workspace has its own model **and** `min_failures` (10) failures; then the own model takes over |
-| Setting | `[risk] default_model`: `"builtin"` (default), a path to another `.bin`, `""` = off (fixed score) |
-| Trained on | the older commits of cJSON and rtdrive, with the history columns blank on half of the rows, so it works without history |
-| Inputs | all columns except the history ones (those are missing); the model's own `input_transform` is applied |
-| Not | the base of the own training: that is `[risk] base_model`, empty by default |
-| Retrain | `python tools/default_model_study.py --project NAME WS HISTORY ... --out DIR --save-default FILE` |
+| Files | `src/tsel/models/default_c.bin` (XGBoost), `default_c.json` (its metadata) |
+| Used | until the workspace has its own model **and** `min_failures` (10) failures |
+| Setting | `[risk] default_model`: `"builtin"` (default), path to another `.bin` with a `.json` beside it, `""` = off |
+| Trained | 5 December 2026 on the older commits of cJSON and rtdrive; each row also with the history columns blank, so it works without history |
+| Inputs | all columns except the history ones (passed as missing); the model's own `input_transform` is applied |
+| Not | the base of the own training (that is `[risk] base_model`, empty by default) |
+| In rounds and campaigns | `model_version` is `"default"` |
+| Retrain | `python tools/default_model_study.py --project NAME WS HISTORY [--project ...] --out DIR --save-default FILE` |
 
-Measured by `tools/default_model_study.py` ([docs/evaluation/default_model/results.json](docs/evaluation/default_model/results.json)): failing (change, test) pairs found among the top 10 % of the tests of each change, history columns blank (a new workspace), held-out commits.
+## Model inputs
 
-| Test project | Fixed score | Default model trained on the other project only | Own model |
-|---|---|---|---|
-| cJSON | 45 % | 61 % | 59 % |
-| rtdrive | 32 % | 37 % | 48 % |
+One row per (change, test) pair, **27 columns** (`src/tsel/modules/features/`). A missing value stays missing; XGBoost handles it. No column names a test, file or tag, so the tag set can be edited at any time. A group is switched off by removing it from `[modules] features`.
 
-On rtdrive the model trained on cJSON ranks better than the fixed score at the top 10 % but its average precision is lower (0.109 against 0.131); on a project it was not trained on the result is mixed.
+| # | Column | Group | Meaning |
+|---:|---|---|---|
+| 1 | `failure_rate_last_20` | `history` | (failures + 1) / (runs + 2) over the last 20 runs of the test; missing without runs |
+| 2 | `failure_rate_last_100` | `history` | the same over the last 100 runs |
+| 3 | `runs_last_7_days` | `history` | runs of the test in the last 7 days |
+| 4 | `runs_last_28_days` | `history` | runs of the test in the last 28 days |
+| 5 | `commits_since_failure` | `history` | commits of main since the test last failed; missing if never |
+| 6 | `static_path` | `static_graph` | 1 if any changed entity reaches the test in the dependency graph |
+| 7-9 | `distance_min`, `_median`, `_max` | `static_graph` | shortest path from changed entity to test (1 = used directly, 0 = the test itself changed) |
+| 10-12 | `tree_size_*` | `static_graph` | entities that depend on the changed entity, directly or indirectly |
+| 13-15 | `max_outdegree_*` | `static_graph` | most entities used by one entity on a shortest path |
+| 16-18 | `paths_*` | `static_graph` | number of different paths to the test (capped at 10^15) |
+| 19-21 | `interface_paths_*` | `static_graph` | `paths`, or 0 if the changed entity is `static` |
+| 22 | `relevance` | `relevance` | tag overlap of change and test, see [Relevance by tags](#relevance-by-tags) |
+| 23 | `tag_change_count` | `relevance` | number of tags of the change (without general aspects) |
+| 24 | `tag_test_count` | `relevance` | number of tags of the test (without general aspects) |
+| 25 | `aspect_risk` | `relevance` | how many risky general aspects the change has, a slight one counting 0.5 |
+| 26 | `change_scope` | `change_scope` | 0 one function, 1 one module (files of one name), 2 more |
+| 27 | `fixed_score` | always added | mean of 1 / `distance_min` (0 if not reached) and `relevance`; a missing part is left out; 0 without both |
 
-## Recall mode
+- The history windows and days are settings (`[[history.variant]]`); columns 1-4 are named after them.
+- Columns 7-21 summarise (min, median, max) the changed entities that reach the test; all missing when none does.
+- Columns 23, 25, 26 are the same for every test of a change. They shift the risk of the whole change, which average mode turns into more or less test time for it.
+- Risky aspects of `aspect_risk`: `boundaries_limits`, `numeric_precision`, `memory_buffers`, `indexing_iteration`, `state_lifecycle`, `timing`, `interrupts_callbacks`.
+- Duration is not an input.
 
-In recall mode the tool only predicts: it does not influence which tests run or their results.
+**Pre-processing** (`[modules] input_transform`). Default `commit_log_zscore`, after the Google study (Mehnaz et al., 2026), on columns 7-21: per change and column, over the reached tests, `x - min`, then `log10(1 + x)`, then z-score (a constant column becomes 0). `none` switches it off.
 
-- Ideally all tests run. A subset also works if it is chosen independently of the model, for example by Bazel.
-- Its runs are **runs the tool did not choose** (`selected_by_tool: false`). Once recorded for a commit of main (D), they feed the history inputs and count towards `min_runs`. Recall runs of a pull request do not enter the history.
-- Predictions are compared with the real results. Only a run of all tests shows every missed failure; with a subset, tests that did not run are left out.
-- **Reward** (idea, not designed): mostly for the risk of each test, partly for the order of the tests, like the loss of the Google study (Mehnaz et al., 2026). The risk must stay close to a probability.
+- Only the model sees the transformed numbers. Rounds and the fixed score keep the computed ones.
+- A model records its transform and is used with it. After changing the setting, run `tsel train`.
 
-**Open: what if all tests are run through the tool?** Then there are no recall runs and no nightly full runs, only runs the tool chose. The history inputs get no new data, and a test never reaches `min_runs`. Options to compare later:
+**Built, off by default, not evaluated:** feature groups `change_labels` (one more model call per change: kind of change from a closed list, and whether behaviour changes), `change_shape` (counts from the diff) and `test_side` (test level from its folder, its own duration and failures).
 
-1. **Exploration slice.** Each time, a small random share of all tests runs as well. It is drawn independently of the model, so these runs count as runs the tool did not choose, also when the model picked the same test. Drawing only from the unselected tests would not do: those runs would cover only changes where the model saw low risk.
-2. **Separate inputs from chosen runs.** Their history is computed on its own, as extra model inputs, and the selection bias is accepted.
-3. **Correction by pick probability.** Each chosen run is weighted by how likely the test was to be picked. The current campaign rule has no chance in it (a test is picked or not), so this needs a random part, such as option 1.
+### History inputs
 
-Preferred for now: option 1. It keeps one meaning for the history inputs and shows failures the tool would have missed. Its cost is test time: with a 5 % share a test gets 20 such runs in about 400 changes.
+- Computed on demand from `test_runs.jsonl`, only from runs older than the change.
+- **History = runs the tool did not choose** (`selected_by_tool: false`), of commits on main. This avoids a feedback loop. `min_runs` and `min_failures` count the same runs.
+- Runs chosen by the tool are still training labels and may give durations.
+- A test that did not run gets no line.
+
+**The tool's history is not the tests' real history.** It knows only results given to it by `tsel update --results`, `tsel import` or `tsel replay`.
+
+**History variants to compare** (starting default above; choose on older commits, report on the rest): failure rate over the last 5, 10, 20, 50, 100, 200 runs, or over 7 and 28 days; runs in the past 7 and 28 days; time since the last failure in commits or days; later raw run count, time since last execution, similarity to past failing changes.
+
+**Tests with little history** (fewer than `min_runs` runs), variants compared by `tsel evaluate` (try 20):
+
+| Variant (`little`) | Such a test | Models |
+|---|---|---|
+| `bypass` (current rule) | skips the model, gets the fixed score | XGBoost, logistic regression |
+| `empty` | goes through the model, failure rates missing | XGBoost |
+| `median`, `mean` | goes through the model, failure rates filled from tests with enough history; extra column `history_runs` | XGBoost, logistic regression |
+
+- Aim of the last two: such a test is judged by static analysis and relevance; a few passes on unrelated changes should not make it look safe.
+- XGBoost learns which way a missing value goes only if training rows with missing history exist. Logistic regression needs a filled value.
+- Filled values come only from the history at the time of the change.
+
+### `static_graph` inputs
+
+Call-graph features of the Google study. An edge goes from user to used entity, so a change is followed backwards (`referenced_by`) to the tests (`test_map`). All edge kinds count. A cycle counts as one point. A removed entity is followed in the graph from before the change.
+
+| Study feature | Here |
+|---|---|
+| shortest path distance, tree size, max outdegree, path enumeration | built |
+| interface sensitivity | built; "not `static`" stands in for "public" (header declarations are not recorded) |
+| static vs. runtime paths, affectedness, dynamic call intensity, relative call weight | not built: need execution traces, hard on target hardware (optional, later) |
 
 ## Relevance by tags
 
-The language model only assigns tags; an algorithm compares them.
+The language model only assigns tags; arithmetic compares them.
 
-1. **Tests are tagged before any pull request**, by `tsel add-tests` and by D. The tags are stored in the catalog.
-2. **A pull request costs one model call for its whole change set** (the diff). It returns tags from the tag set and the "no functional change" flag. A test that is new in the pull request, and so not in the catalog, needs one more call; its tags are used but not stored.
-3. **A tag has one of three strengths** for a change or a test: 0 (not touched), half (slightly touched) or 1 (main). The model picks a level by name (`main`, `slight`); it is never asked for a decimal, which a small model would invent. Stored as `tags` (everything above 0) and `slight` (those at half), so an entry without `slight` counts all its tags as main.
-4. **Overlap** between the change's tags `C` and each test's tags `T` gives the relevance score: plain arithmetic, no model call. It is the cosine of two vectors over the tag set. The entry of tag `x` is its strength (`s_C`, `s_T`: 0, 0.5 or 1) times how rare the tag is among the tests, `w(x) = ln(1 + N / n(x))` (`N` tagged tests, `n(x)` of them with tag `x`):
+1. **Tests are tagged before any pull request** (`tsel add-tests`, pipeline D). Tags are stored in the catalog.
+2. **A change is tagged once** from its diff, with the "no functional change" flag. A test that is new in the change is tagged in memory only.
+3. **Strengths:** 0 (not touched), 0.5 (`slight`) or 1 (`main`). The model picks a level by name, never a number. Stored as `tags` (all above 0) and `slight` (those at 0.5).
+4. **Only tags of the set count.** On an unknown name or unreadable answer the model is asked again, up to twice, then unknown names are dropped. Two answers are questioned once: a copy of 12 or more neighbouring tags of the list, and no tag for a change said to be functional.
+5. **Tags name functionality** (features, areas), not test levels, tooling, build or kinds of change.
+6. **A test is tagged from its own code:** its function and the functions of its file that it uses (plus `setUp`, `tearDown`), not the whole file.
+7. **New tags need a person.** When tagging a test the model may suggest a tag outside the set; it is stored in the catalog field `suggested_tags` and not used until a developer adds it to `tags.yaml` and to the test's `tags`. Changes never suggest tags.
 
-   `relevance = Σ s_C(x) s_T(x) w(x)² / (sqrt(Σ (s_C(x) w(x))²) · sqrt(Σ (s_T(x) w(x))²))`
+### Tagger (`llm_tagger`, version 8)
 
-   A tag that most tests carry says little. Change tags that no test carries are left out. A change or test with only slight tags scores like one with only main tags. Missing if the tagger is off or the test has no tags. The general aspects (category `general`) are not part of the overlap; they enter through `aspect_risk`.
-5. **Tags name functionality.** The tag set holds only features and areas of the code, not test levels, tooling, the build or the kind of a change: such tags sit on many tests and say nothing about what breaks.
-6. **A test is tagged from its own code.** The model sees the test function and the functions of its file that it uses, not the whole file, which would give every test of a file the same tags.
-7. **Only existing tags count.** The `Tagger` checks the answer. If it names a tag that is not in the set, it asks again, up to two more times, then drops the unknown names. Two other answers are questioned once, and the next one counts: a copy of 12 or more neighbouring tags of the list, and no tag for a change said to be functional. The number of tags is not limited.
-8. **New tags need a person.** When a new test is added to the catalog, the model may also suggest a tag that is not in the set. The suggestion is kept apart from the test's tags (catalog field `suggested_tags`: name and description). Only when a developer approves it is the tag added to `tags.yaml` and to the test's `tags`. Changes never suggest tags.
+Local model: Qwen3.5 4B (Q4_K_M), temperature 0, thinking off. Answers are cached.
 
-In the code: the retries and the suggestions (`llm_tagger`) and the catalog field `suggested_tags`. Not yet: storing the suggestions of new tests (`CatalogUpdater`) and approving them.
+| Step | When |
+|---|---|
+| Cosmetic-hunk filter (no model), `.c`/`.h` files only: drops changed lines that are only comment or blank, and groups of removed/added lines with the same tokens (whitespace, comments, redundant parentheses around a whole expression) | every change; a change that only edits C files in these ways needs no model call and is "no functional change" |
+| 1. Area question: which groups of tags does the code concern? | tag set where every non-general, non-platform tag has a `group`, at least two groups |
+| 2. Tag question over those groups plus `general` and `platform` tags (all tags if no groups) | always |
+| 3. Sibling-tags question: which of the other tags of the chosen groups does the change also touch? Added as `slight` | changes only, tags with `group` |
 
-Which columns the tags give the model: see "Model inputs". Tags, groups and categories have no columns of their own.
+So a change costs one model call with a flat tag set and up to three with a grouped one (plus retries). The diff is cut to 16,000 characters; a cut change is never "no functional change".
 
-**Built but off by default, not evaluated** (not in `features`, not model inputs): `change_labels` (one more model call per change: its kind from a closed list, and whether behaviour changes; 13 kind columns are too many for the failing changes we have), `change_shape` (counts from the diff: entities by kind, lines, files, edited conditions or constants) and `test_side` (the test's level from its folder, its own duration and failure count).
+### Overlap formula
+
+`[relevance] formula`: `cosine` (default) or `coverage`. Both use rarity `w(x) = ln(1 + N / n(x))` (`N` tagged tests, `n(x)` of them with tag `x`) and the strengths `s_C(x)` of the change, `s_T(x)` of the test. Tags of category `general` are left out (they enter through `aspect_risk`). Change tags that no test carries are left out. Missing if the tagger is off or the test has no tags.
+
+**`cosine`:**
+
+`relevance = Σ s_C s_T w² / (sqrt(Σ (s_C w)²) · sqrt(Σ (s_T w)²))`
+
+**`coverage`:** how much of the change's tags the test has. A test without tag `x` but with another tag of `x`'s `group` counts `s_T(x) = 0.25`; groups of `general` and `platform` tags give no credit.
+
+`covered = Σ w s_C s_T / Σ w s_C` over the change's tags
+
+| Test | relevance |
+|---|---|
+| has at least one of the change's tags | `0.3 + 0.55 · covered`, plus 0.15 if it has all of them |
+| shares only groups | `0.15 ·` (share of `Σ w s_C` whose group it shares) |
+| otherwise | 0 |
+
+The constants were set by hand, not fitted.
 
 ## Terms
 
 | Term | Meaning |
 |---|---|
-| workspace | folder for one project (component): settings and, by default, all stored data |
-| test case, test run | one test function; one execution of it on one commit, with outcome and duration |
+| workspace | folder for one project: settings and, by default, all stored data |
+| test case, test run | one test function; one execution of it on one commit |
 | round | what the tool did for one change: changed entities, tags, inputs, risks, model version, thresholds, campaign |
 | entity | named piece of C code: function, interrupt handler, macro, variable, type, register |
-| tag | name of a feature or area of the project (a driver, a protocol), from the workspace's fixed tag set |
-| base model | model trained on the history of many components, using only inputs that mean the same in every project |
+| tag | name of a feature or area of the project, from the workspace's tag set |
+| base model | model trained on many components, which the own training continues |
 | campaign | the chosen tests for a change, in run order |
 | `B` | time budget of one call, in seconds |
-| `theta_lo`, `theta_hi` | lower and upper risk thresholds (workspace settings) |
+| `theta_lo`, `theta_hi` | below: never chosen; at or above: always chosen |
 
-## Main requirement: modularity
+## Modularity (main requirement)
 
-Every part will be replaced or upgraded later: the static analysis, the language model, the risk model, the storage. So:
+Every part will be replaced later (static analysis, language model, risk model, storage), so:
 
-1. The tool is a set of **modules**. Each module does one job behind a small **interface** (a Python `Protocol` in `ports/`).
-2. Modules exchange only **plain data** (`types.py`: dataclasses that can be saved as JSON and carry a `schema_version`; the interfaces are versioned too). No tool-specific object (a tree-sitter node, an XGBoost booster, an HTTP response) ever crosses an interface.
-3. **Pipelines** are written only against interfaces, never against an implementation.
-4. The implementation of each interface is chosen **by name in `workspace.toml`**. Replacing one means: a new file in `modules/`, one line in the registry, one line in the settings. Nothing else changes. An interface without a setting has one default in the registry until a second implementation exists.
-5. Every interface has a **contract test** that runs against every implementation of it, so a new one is checked the same way as the old one.
-6. **One interface, one job, done completely.** A module can be described in one sentence without "and"; it covers its whole job, so no other module has to work around a gap in it; nothing that belongs to another job is inside it. A module that needs a bundle of jobs is several small interfaces (one adapter class may implement several of them). `RiskModel` (train, predict) is a deliberate exception: the two sides of one model type.
-7. Pipelines only call modules in order; they have no logic of their own.
-8. Each round records the name and version of every module it used, so an old decision can be explained.
-
-## Prototype and production
-
-The prototype assumes a **linear history**: commits reach the main branch one after another, and training and evaluation use them in that order. This is a deliberate simplification. The production parts only let the tool run at scale; they do not change precision or time saved, which is what the thesis shows.
-
-| | Prototype (this repository) | Production (needed later) |
-|---|---|---|
-| history | linear, on main | parallel pull requests |
-| writes shared data | pipeline D, plus `tsel select` (round, cache) and `tsel add-tests` | only D, the **post-merge pipeline** on main (or develop) |
-| pull request (A) | runs on commits of main, one after another | parallel and read-only: only the changed files are analysed again; the rest comes from the cache of main |
-| learning | replay (B) calls D once per commit on main | D after each merge, on runs from main (e.g. nightly) |
-| storage | local files, one machine, one component | shared database, many components and users, locking, monitoring |
-
-D is the same code in both: the replay calls it over history, production after each merge. Pull requests write nothing shared, so they cannot conflict.
-
-- Main's cache may lag behind the base of a pull request: entries are keyed by file content, missing ones are recomputed.
-- Test cases follow the same rule: their code is in git, their catalog entries, tags and runs are written only by D. A test deleted in a pull request becomes inactive only after the merge.
-- A test without history (fewer than `min_runs` runs that the history inputs use, see "History") does not go through the model, since running it on unrelated changes would teach little. `ColdStartScorer` gives it the fixed score from static analysis and relevance as its risk score, in one list with the model's, and thresholds and budget apply to all. The fixed score is scaled to 0-1 but is not a probability (calibration is open). In a pull request its tags are not stored. This differs from the thesis text, which switches per project; thesis to be adjusted.
-- The code of a brand-new test counts as a changed entity in the pull request that adds it, so the static part of its fixed score is high there.
-- A new test whose risk score is never high enough never runs and stays new; the nightly full runs on main (the main source of training labels) give it its first runs.
-- Results of pull requests do not reach the training data. Later: promoting them after the merge; after a squash or rebase this needs the API of the review system (NXP platform not known yet).
-- Rejected alternative: metadata in the analysed repository under `.tsel/`, changed in the pull request. The thesis text still describes it as the production design; thesis to be adjusted.
-
-## State and versioning
-
-1. All stored data, including the **test catalog and the tag set**, is reached only through the store interfaces and lives at the location set in `[store]` of `workspace.toml`. No other code assumes a folder.
-2. The **dependency graph is a cache** of facts per file. The key is the file path, content hash, parser version and parser config (the facts contain the path). Entries are immutable and written atomically (temporary file, then rename).
-3. Unchanged files are found in the cache, so only the changed files of a commit are analysed.
-4. The model learns only from commits on the main branch. A run of any other commit has `provisional: true` and is neither training data nor a history input.
-5. Only the catalog and the pointer `state.json` (last analysed main commit, current model version) are changed in place. Models are versioned files, never overwritten.
-6. The cache can be deleted at any time and is rebuilt. Models can be rebuilt from the stored data by training or replay.
-7. **The tool's history is not the tests' real history.** The tool knows only the results that were given to it, by `tsel update --results` (D: after a merge, including recall runs and nightly runs of main) or by `tsel import` and the replay (old results). A test run outside these is not in the history, however often it ran. In the replay of the examples, the imported CI results stand in for recall runs (`source: imported`, `selected_by_tool: false`).
+1. Each **module** does one job behind a small **interface** (a `Protocol` in `ports/`).
+2. Modules exchange only **plain data** (`types.py`: JSON-able dataclasses with `schema_version`). No tool-specific object (tree node, booster, HTTP response) crosses an interface.
+3. **Pipelines** use interfaces only and have no logic of their own beyond calling modules in order.
+4. Implementations are chosen **by name in `workspace.toml`**. Replacing one: a file in `modules/`, a line in `registry.py`, a line in the settings.
+5. Every interface has a **contract test** run against every implementation.
+6. One interface, one job, done completely. `RiskModel` (train, predict) is a deliberate exception. One adapter class may implement several interfaces.
+7. Each round records name and version of every module used.
 
 ## Modules and interfaces
 
-| Interface | Its one job | First implementation |
+| Interface | Job | Implementation |
 |---|---|---|
-| `VersionControl` | read commits, diffs, files from the repository | `git_cli` |
-| `FileLister` | say which files are sources and which are tests | `globs` (the patterns of `workspace.toml`), `json` (a prepared list) |
-| `SourceParser` | turn one file into facts | `c_raw` (our own parser of raw C, all `#if` branches), wrapped by `CachedParser` |
-| `CodeIndexer` | link the facts into a dependency graph | `graph` |
+| `VersionControl` | read commits, diffs, files | `git_cli` |
+| `FileLister` | say which files are sources and tests | `globs`, `json` |
+| `SourceParser` | one file → facts | `c_raw` (own parser of raw C, all `#if` branches), wrapped by `CachedParser` |
+| `CodeIndexer` | facts → dependency graph | `graph` |
 | `ChangeLocator` | find the changed entities | `by_hash` |
-| `LlmClient` | answer a prompt | `local_llama` (Qwen); `api` not built |
-| `Tagger` | assign tags from the fixed set (and suggest new ones for a new test) | `llm_tagger`, wrapped by `cached` |
-| `TagSetDrafter` | propose a tag set (optional) | not built |
-| `RelevanceRater` | rate a test for a change directly with the model (later, if tag overlap is too weak) | - |
-| `CatalogStore`, `RunStore`, `RoundStore`, `ModelStore`, `CacheStore`, `StateStore` | keep one kind of data each | `local_files` implements all six |
+| `LlmClient` | answer a prompt | `local_llama` (any OpenAI-compatible server) |
+| `Tagger` | assign tags | `llm_tagger`, wrapped by `cached` |
+| `TagSetDrafter` | propose a tag set | not built |
+| `RelevanceRater` | rate a test for a change with the model (if tag overlap is too weak) | not built |
+| `CatalogStore`, `RunStore`, `RoundStore`, `ModelStore`, `CacheStore`, `StateStore` | keep one kind of data each | `local_files` (all six) |
 | `HistorySource` | read old results | `history_json` |
-| `SimulatedSource` | read simulated failing changes, for training only | `simulated_json` |
-| `CatalogUpdater` | bring the catalog in line with the parsed tests (C) | `sync` |
-| `FeatureProvider` | compute one input group | `history`, `static_graph`, `relevance`, `change_scope`; off by default: `change_labels`, `change_shape`, `test_side` |
-| `InputBuilder` | join the groups into one row per test | `join` |
-| `InputTransform` | rescale the inputs of one change for the model | `none`, `commit_log_zscore` |
-| `DurationProvider` | give the duration of each test | `run_statistic` (median, mean) |
+| `SimulatedSource` | read simulated failing changes | `simulated_json` |
+| `CatalogUpdater` | bring the catalog in line with the parsed tests | `sync` |
+| `FeatureProvider` | compute one input group | `history`, `static_graph`, `relevance`, `change_scope`; off: `change_labels`, `change_shape`, `test_side` |
+| `InputBuilder` | join the groups into rows | `join` |
+| `InputTransform` | rescale the inputs of one change | `commit_log_zscore`, `none` |
+| `DurationProvider` | duration of each test | `run_statistic` |
 | `HistoryGate` | split tests by history | `min_runs` |
-| `RiskMerger` | merge the two risk lists into one | `union` |
-| `RiskModel` | learn the risk score, predict it | `xgboost`, `logreg` |
-| `ColdStartScorer` | risk score of tests without history | `fixed_score` |
-| `TrainingSetBuilder` | make the training rows | `from_rounds` |
+| `RiskModel` | learn and predict risk | `xgboost`, `logreg` |
+| `ColdStartScorer` | risk without a model | `fixed_score` |
+| `RiskMerger` | merge the two risk lists | `union` |
+| `TrainingSetBuilder` | make training rows | `from_rounds` |
 | `ChangeGate` | decide "no functional change" | `entities_and_flag` |
-| `CampaignBuilder` | choose the tests in order | `threshold_budget` (score selectable, see "Scores") |
-| `Evaluator`, `Baseline`, `Report` | measure campaigns; choose tests in a simple way; present results | `metrics`, one per baseline, `tables` |
-| `RunSnapshots` | keep what each step of the latest runs produced, to read | `json_folder` |
+| `CampaignBuilder` | choose tests in order | `threshold_budget` |
+| `Evaluator`, `Baseline`, `Report` | measure, compare, present | `metrics`, `baselines`, `tables` |
+| `RunSnapshots` | keep what each step produced | `json_folder` |
 
+Signatures are in `src/tsel/ports/` (the source of truth); every module also has `name` and `version`.
 
-The signatures (`ports/`); every module also has `name` and `version`:
+Facts about the static analysis:
 
-```python
-class VersionControl(Protocol):
-    def commits(self, base: str, head: str) -> list[CommitInfo]: ...     # range, oldest first
-    def main_commits(self, until: str) -> list[CommitInfo]: ...          # first parents, oldest first
-    def is_on_main(self, commit: str) -> bool: ...
-    def commit(self, sha: str) -> CommitInfo: ...                        # with its date
-    def diff(self, base: str, head: str) -> Diff: ...
-    def files_at(self, commit: str) -> SourceTree: ...
+- `FileFacts`: entities (key, kind, hash of token text, so moved or reformatted code is unchanged), names each mentions, test cases with what they use, warnings. A key is the name; functions add parameter types, `static` ones their file. Every `#if` branch is kept (union of build configurations). Only `c_raw` knows C syntax.
+- The test → code mapping is rebuilt from the code for every change (`test_map` in the index). The catalog holds no code links.
+- A test uses what its function and the helpers of its file use. Test code is not part of the dependency graph.
 
-class SourceParser(Protocol):      # pure, per file
-    def parse_file(self, path: str, content: str) -> FileFacts: ...
-class CodeIndexer(Protocol):
-    def build_index(self, facts: list[FileFacts]) -> CodeIndex: ...      # graph, reverse graph, entity -> tests
-class ChangeLocator(Protocol):
-    def changed_entities(self, old: list[FileFacts], new: list[FileFacts], diff: Diff) -> list[Entity]: ...
+### Source files, test files, test frameworks
 
-class LlmClient(Protocol):
-    def complete(self, prompt: str) -> str: ...
-class Tagger(Protocol):
-    def tag_change(self, diff: Diff, tagset: TagSet) -> ChangeTags: ...  # with the no-functional-change flag
-    def tag_test(self, test: TestCase, source: str, tagset: TagSet) -> TestTags: ...  # tags, suggested new tags
-class TagSetDrafter(Protocol):
-    def draft_tagset(self, sources: list[SourceFile]) -> TagSet: ...
-class RelevanceRater(Protocol):    # later
-    def rate(self, diff: Diff, test: TestCase, source: str) -> float: ...
-
-class CatalogStore(Protocol):
-    def tests(self, active_only: bool = False) -> list[TestCase]: ...
-    def get_test(self, test: TestId) -> TestCase | None: ...
-    def put_tests(self, tests: list[TestCase]) -> None: ...
-    def mark_inactive(self, tests: list[TestId]) -> None: ...
-    def tagset(self) -> TagSet: ...
-    def put_tagset(self, tagset: TagSet) -> None: ...
-class RunStore(Protocol):
-    def add_runs(self, runs: list[TestRun]) -> None: ...                 # a run carries full_run of its commit
-    def runs(self, before: datetime | None = None, after: datetime | None = None,
-             test: TestId | None = None, commit: str | None = None,
-             provisional: bool | None = False,
-             selected_by_tool: bool | None = None) -> list[TestRun]: ... # strictly older than before; None = both
-class RoundStore(Protocol):        # a round keeps its FeatureTable
-    def put_round(self, rnd: Round) -> None: ...
-    def get_round(self, commit: str) -> Round | None: ...
-    def rounds(self) -> list[Round]: ...
-class ModelStore(Protocol):
-    def put_model(self, blob: bytes, meta: ModelMeta) -> str: ...        # new version
-    def get_model(self, version: str) -> bytes | None: ...
-    def meta(self, version: str) -> ModelMeta | None: ...
-    def versions(self) -> list[str]: ...
-    def latest(self) -> str | None: ...                                  # newest; the one in use is in StateStore
-class CacheStore(Protocol):        # immutable entries
-    def get(self, key: str) -> bytes | None: ...
-    def put(self, key: str, value: bytes) -> None: ...
-class StateStore(Protocol):        # last analysed main commit, active model version
-    def state(self) -> State: ...
-    def set_state(self, state: State) -> None: ...
-
-class HistorySource(Protocol):
-    def commits(self) -> Iterable[CommitRecord]: ...                     # commit, its runs, full_run
-class SimulatedSource(Protocol):
-    def changes(self) -> list[SimulatedChange]: ...                      # training only, never history
-class CatalogUpdater(Protocol):
-    def update(self, found: list[FoundTest], before: list[FoundTest]) -> CatalogChange: ...
-
-class FeatureProvider(Protocol):   # ctx: diff, changed entities, index, tags, older runs, order of commits
-    def compute(self, ctx: ChangeContext, tests: list[TestCase]) -> FeatureTable: ...
-class InputTransform(Protocol):    # all tests of one change
-    def transform(self, table: FeatureTable) -> FeatureTable: ...
-class InputBuilder(Protocol):
-    def join(self, groups: list[FeatureTable]) -> FeatureTable: ...
-class DurationProvider(Protocol):
-    def durations(self, tests: list[TestId], runs: list[TestRun]) -> dict[TestId, float]: ...
-class HistoryGate(Protocol):
-    def split(self, tests: list[TestId], runs: list[TestRun]) -> tuple[list[TestId], list[TestId]]: ...
-class RiskMerger(Protocol):
-    def merge(self, with_history: dict[TestId, float], without: dict[TestId, float]) -> dict[TestId, float]: ...
-class RiskModel(Protocol):         # stateless; only the model itself reads the bytes
-    feature_names: list[str]
-    def train(self, rows: FeatureTable, labels: list[bool], weights: list[float],
-              base: bytes | None = None) -> bytes: ...
-    def predict(self, model: bytes, rows: FeatureTable) -> dict[TestId, float]: ...
-class ColdStartScorer(Protocol):
-    def risk(self, rows: FeatureTable) -> dict[TestId, float]: ...       # 0-1, no training
-class TrainingSetBuilder(Protocol):
-    def build(self, rounds: list[Round], runs: list[TestRun]) -> TrainingSet: ...   # rows, labels, weights
-class ChangeGate(Protocol):        # change_tags None = language model off
-    def no_functional_change(self, changed: list[Entity], change_tags: ChangeTags | None) -> bool: ...
-class CampaignBuilder(Protocol):   # efficiency = risk / duration is defined here
-    def build(self, risks: dict[TestId, float], durations: dict[TestId, float],
-              budget_s: float, settings: CampaignSettings) -> Campaign: ...
-
-class Evaluator(Protocol):
-    def evaluate(self, campaign: Campaign, outcomes: list[TestRun]) -> Metrics: ...
-class Baseline(Protocol):
-    def choose(self, ctx: ChangeContext, tests: list[TestCase], durations: dict[TestId, float],
-               budget_s: float) -> Campaign: ...
-class Report(Protocol):
-    def write(self, results: list[MethodResult], folder: Path) -> None: ...
-
-class RunSnapshots(Protocol):      # one SnapshotRun per pipeline call
-    def start(self, command: str, info: dict | None = None) -> SnapshotRun: ...
-class SnapshotRun(ABC):            # used with "with"
-    def step(self, name: str, value: Value) -> Value: ...                # writes it, returns it unchanged
-```
-
-- `FileFacts`: entities (key, kind, hash of their token text; lines do not matter), the names each one mentions, test cases with what each uses and a content hash, and warnings. An entity's key is its name, for a function with the parameter types, for a static one with its file. Kinds: function, isr, macro, variable, type, macro_invocation; `CodeIndexer` adds register. Every `#if` branch is kept, so the index covers the union of build configurations. Only the `c_raw` package knows C syntax.
-- cJSON uses Unity (`RUN_TEST(name)` in `tests/*.c`), rtdrive its own small framework (`T_RUN(name)` in `test/*/test_*.c`). The run macro is the signal; names are not. A test uses what its function and the helpers of its file use; `graph` keeps test code out of the graph itself and lets a test file see the statics of a `.c` file it includes. Durations come from `duration_s` in the history files.
-- **Static analysis and the test catalog.** The mapping from tests to code entities is static analysis: `SourceParser` finds the test cases and what each uses, `CodeIndexer` turns that into `test_map` (entity → tests) in the cached index. The catalog (`tests.yaml`) is not part of it. It is stored data kept by `CatalogUpdater`: which tests exist, their tags, `active`, `suggested_tags`. It takes the list of found tests from the parser but holds no code links, so the mapping is rebuilt from the code for every change and never read from the catalog.
-- `ChangeLocator` returns an empty list if no code changed. `CatalogUpdater` adds and tags new tests, marks missing ones inactive, never overwrites `tagged_by: person`; its `Tagger`, `CatalogStore` and the sources are given to it when it is created, as `LlmClient` is to `Tagger` and `CacheStore` to the cached wrappers.
-- `HistoryGate` sends all tests past the own model while the workspace has fewer than `min_failures` failures (they get the default model's risk, or the fixed score if it is off). `DurationProvider` may use runs the tool chose; `default_duration_s` is its fallback.
-- `TrainingSetBuilder`: labels only from tests that ran, only commits on main, recent runs may weigh more.
-- `ModelMeta`: module name, version, trained-on commit, feature names, history variant. The risk model is found by it, not guessed from the bytes.
-- Input groups stay switchable: the model gets the columns of the providers listed in `features`. The fixed score is also an input column, so the model learns when to trust it. A `Round` keeps its `FeatureTable`, so retraining uses the inputs as they were at decision time.
-
-### Source and test files, test frameworks
-
-`FileLister` says which files of a commit are sources and which are tests, as JSON:
+`globs` (default) takes `sources` and `tests` of `[project]`; a file matching both is a test. `[modules] files = "json"` reads `[project] file_list` (default `files.json` in the workspace), e.g. written by a script that reads CMake:
 
 ```json
 {"sources": ["src/pwm.c", "src/pwm.h"], "tests": ["test/test_pwm.c"]}
 ```
 
-`globs` (default) makes it from `sources` and `tests` of `[project]`; a file matching both is a test. `[modules] files = "json"` reads the same form from `[project] file_list` (default `files.json` in the workspace), so a script that reads CMake or a Makefile can write it. That list is fixed: it is the same for every commit of a replay, except that files missing at a commit are dropped. A reader that follows the build files per commit is another `FileLister`, not built. Each `select` and `add-tests` keeps the list in its snapshot (step `files`).
-
-Test cases are looked for in test files only, by the adapters in `code/c_raw/frameworks/`. A test is `<file>::<name>`.
+That list is the same for every commit. Test cases are looked for in test files only (`code/c_raw/frameworks/`). A test id is `<file>::<name>`.
 
 | Adapter | Recognises | Name |
 |---|---|---|
 | `run_macro` | `RUN_TEST(f)` and other `test_run_macros` (Unity, greatest, rtdrive) | `f` |
-| `unity` | `TEST_CASE(values)` before a function, `TEST(group, name)`, `TEST_CASE("title", "[tag]")` | function, `group.name`, title |
-| `ztest` | `ZTEST`, `ZTEST_USER`, `_F`, `_P` definitions; the functions of `ZTEST_SUITE` count as used | `suite.name` |
+| `unity` | `TEST_CASE(values)` before a function, `TEST(group, name)`, `IGNORE_TEST`, `TEST_CASE("title", "[tag]")` | function, `group.name`, title |
+| `ztest` | `ZTEST`, `ZTEST_USER`, `_F`, `_P`; the functions of `ZTEST_SUITE` count as used | `suite.name` |
 | `cunit` | `CU_ADD_TEST`, `CU_add_test`, `CU_TestInfo` tables | function |
 | `check` | `START_TEST(name)` | `name` |
 | `cmocka` | `cmocka_unit_test*(f)` | `f` |
 | `criterion` | `Test`, `ParameterizedTest`, `Theory` | `suite.name` |
-| `plain` | every function except `main` and support functions (used by another function of the file) that matches `plain_test_pattern` (default `*`), optionally only under `plain_test_folders`; a file with only `main` is one test. Only in files where no other adapter found a test | function |
+| `plain` | functions matching `plain_test_pattern` (default `*`), optionally under `plain_test_folders`, except `main`, set-up hooks and helpers used by other functions; a file with only `main` is one test. Only where no other adapter found a test | function |
 
-`test_frameworks = ["auto"]` (default) is every adapter but `plain`; add it as `["auto", "plain"]`.
-
-Not built: acutest and MinUnit tables, C++ frameworks (GoogleTest, Catch2, doctest, CppUTest; `c_raw` does not read C++), and taking test names from recorded results (JUnit XML, TAP, CTest output).
-
-## Upgrades and Linux
-
-Linux is planned, not a goal of the prototype, but nothing may block it. If the concept proves useful, these upgrades should not touch the pipelines:
-
-| Upgrade | What changes |
-|---|---|
-| Qwen → Claude, Gemini | another `LlmClient` |
-| local files → SQLite, shared database | another adapter of the store interfaces, chosen by `[store] kind` and `path`, plus a one-time copy of the data |
-| another risk model | another `RiskModel` |
-| parser in Rust or Go | adapter `modules/code/external_process.py` starts the program and exchanges the plain data as JSON over stdin/stdout |
-
-Rules that keep Linux open:
-
-- `pathlib` only; no hard-coded backslashes or drive letters, no Windows-only libraries, no PowerShell in Python code.
-- Paths in stored data and patterns in settings are relative to the project, with `/`, and match the case of the files exactly. Machine paths are only in `workspace.toml`, also with `/`.
-- Programs (git, llama-server) are found with `shutil.which` or a configured path, without assuming `.exe`, and started with argument lists.
-- Text files are UTF-8 with LF line ends (`.gitattributes`); times are stored in UTC.
-- Every dependency exists for both systems. Setup and the model server are Python (`scripts/setup.py`, `tsel llm`); `.cmd` files are only short Windows wrappers.
-
-## Folder structure
-
-```
-bachelor_thesis_implementation/
-├── README.md
-├── docs/                         data_flow.md: formats between the modules; evaluation/: measured results (summary, preprocessing, campaign_score, pipeline_timing, fractions, misses, analysis)
-├── pyproject.toml
-├── tsel.cmd                      Windows: runs the tool without activating .venv
-├── scripts/                      setup.py (installs everything inside the repository), setup.cmd
-├── tools/                        campaign_study.py, feature_importance.py, learning_curve.py
-├── workspace_template/           copied to start a new workspace
-│   ├── workspace.toml            all settings with default values
-│   ├── data/                     default location of the store
-│   │   ├── state.json            empty pointer
-│   │   ├── catalog/              tests.yaml (empty, with a commented template), tags.yaml (default tags)
-│   │   ├── test_runs.jsonl       empty
-│   │   └── rounds/  models/  cache/   empty
-│   └── reports/                  empty
-├── examples/                     cjson/, rtdrive/ (separate git repos; cjson_v1/, rtdrive_v1/ old copies), history/, tools/ (generators, simulated failures), results.example.json
-│
-├── src/tsel/
-│   ├── cli.py                    commands, call the pipelines
-│   ├── llm_server.py             start, stop, status of the local model server
-│   ├── types.py                  plain data classes shared by every module
-│   ├── registry.py               settings name -> implementation
-│   │
-│   ├── ports/                    interfaces only, grouped by topic
-│   │   ├── vcs.py  code.py  llm.py  store.py  history.py  catalog.py
-│   │   └── features.py  risk.py  campaign.py  evaluation.py  snapshot.py
-│   │
-│   ├── modules/                  implementations
-│   │   ├── vcs/        git_cli.py
-│   │   ├── code/       c_raw/  cached_parser.py  graph.py  impact.py  patch.py  by_hash.py
-│   │   ├── llm/        local_llama.py  llm_tagger.py  cached_tagger.py
-│   │   ├── store/      local_files.py
-│   │   ├── history/    history_json.py  simulated_json.py
-│   │   ├── catalog/    sync.py
-│   │   ├── features/   history.py  static_graph.py  relevance.py  change_scope.py  join.py  run_statistic.py  input_transform.py
-│   │   │               (off by default: change_labels.py  change_shape.py  test_side.py)
-│   │   ├── risk/       min_runs.py  union.py  xgboost_model.py  logreg_model.py  fixed_score.py  from_rounds.py
-│   │   ├── campaign/   entities_and_flag.py  threshold_budget.py
-│   │   ├── evaluation/ metrics.py  baselines.py  tables.py
-│   │   └── snapshot/   json_folder.py
-│   │
-│   ├── pipelines/                call modules in order, use only ports and types
-│   │   ├── select.py             pipeline A
-│   │   ├── update_after_merge.py pipeline D
-│   │   ├── replay.py             pipeline B
-│   │   ├── add_tests.py          C, test catalog update
-│   │   ├── train.py              refit the model from stored runs
-│   │   └── evaluate.py           budgets, baselines, ablation
-│
-└── tests/
-    ├── contract/                 one file per interface, run against every implementation
-    ├── pipelines/                the pipelines with fake modules
-    ├── c_raw/  campaign/  evaluation/  features/  llm/  risk/  simulate/   per module group
-    └── fixtures/                 mini C project (#ifdef, registers, ISR, tests), small history JSON
-```
-
-## Workspace
-
-One folder per project (component), passed with `--ws`. It holds the settings and, by default, all stored data.
-
-To start:
-
-1. Copy `workspace_template/` to the workspace folder.
-2. Edit `workspace.toml` (paths, thresholds, module names), then `data/catalog/tags.yaml`.
-3. Run `tsel add-tests`.
-
-`tsel init --ws <dir> --repo <path>` does the copy and fills in the repository path. A workspace in use:
-
-```
-ws_motor_control/
-├── workspace.toml      settings and the module names to use
-├── data/               [store] path: can be anywhere, all stored data is inside
-│   ├── state.json      pointer: last analysed main commit, current model version
-│   ├── catalog/
-│   │   ├── tests.yaml  test catalog: one entry per test, with its tags
-│   │   └── tags.yaml   fixed tag set: name and one-line description
-│   ├── test_runs.jsonl history: one line per executed test, append-only
-│   ├── rounds/         one <commit>.json per decision of the tool
-│   ├── models/         one file per model version, with metadata
-│   └── cache/          file facts, LLM answers (safe to delete)
-├── reports/            evaluation output
-└── intermediates/      one folder per run, see "Run snapshots" (safe to delete)
-```
-
-`workspace.toml` of the template:
-
-```toml
-[project]
-repo = "CHANGE_ME"                       # path to the git repository, e.g. "C:/work/motor_control"
-sources = ["CHANGE_ME/**/*.c", "CHANGE_ME/**/*.h"]   # source files, relative to repo
-tests = ["CHANGE_ME/**/*.c"]             # test files, relative to repo
-main_branch = "main"                     # commits reachable from it count as merged
-test_run_macros = ["RUN_TEST", "T_RUN"]  # macros that run a test case
-test_frameworks = ["auto"]               # how test cases are found; add "plain" for plain functions
-isr_patterns = ["*_IRQHandler"]          # names of interrupt handlers (* and ?)
-register_block_forms = ["cast"]          # macros giving registers: cast ((T *)ADDR) | address (&object)
-
-[modules]                                # implementation per interface
-vcs = "git_cli"                          # reads commits, diffs and files
-analyzer = "c_raw"                       # static analysis of the code and tests
-tagger = "llm_tagger"                    # llm_tagger; the model it asks: llm (default local_llama), see [llm]
-features = ["history", "static_graph", "relevance", "change_scope"]   # input groups; remove one to switch it off
-input_transform = "commit_log_zscore"    # Google pre-processing of the graph inputs; "none" = off
-risk = "xgboost"                         # risk model
-cold_start = "fixed_score"               # risk score of tests without history
-campaign = "threshold_budget"            # chooses the tests
-history = "history_json"                 # reads old test results
-
-[store]                                  # all stored data: catalog, runs, rounds, models, cache, pointer
-kind = "local_files"                     # later: a database or another backend
-path = "data"                            # folder, relative to this file or absolute; later a database URL
-
-[history]                                # inputs from runs the tool did not choose
-active = "default"                       # variant used by select and update
-
-[[history.variant]]                      # starting default; tsel evaluate runs all variants side by side
-name = "default"
-windows = [20, 100]                      # failure rate over the last N runs
-days = [7, 28]                           # activity: number of runs in the last N days
-
-# [[history.variant]]
-# name = "short"
-# windows = [5, 10, 50]
-# days = [7, 28]
-
-[risk]
-base_model = ""                          # shared base model to continue from; empty = from scratch
-min_runs = 1                             # a test with fewer history runs has no history and skips the model
-min_failures = 10                        # failures needed before the own model replaces the default model
-default_model = "builtin"                # scores all tests until there is an own model and min_failures failures: builtin | a .bin file | "" = off
-simulated = ""                           # file of simulated failing changes to train with; empty = none
-simulated_share = 0.25                   # their share of real + simulated commits
-simulated_weight = 0.5                   # weight of a simulated row; a real one weighs 1
-
-[campaign]
-theta_lo = 0.001                         # tests below this risk score are not chosen
-theta_hi = 0.8                           # tests at or above this risk score are always chosen
-duration_stat = "median"                 # duration of a test from its recorded runs: median | mean
-default_duration_s = 0                   # for tests without a duration; 0 = median of the known tests
-target_share = 0.05                      # average mode (select without --budget): average share of the suite time over the changes
-window = 100                             # average mode: earlier changes that tune the threshold
-cap_share = 0                            # average mode: one change takes at most this many times the target; 0 = no cap
-gate_risk = 0.8                          # second line of defence: tests with risk >= this run even if the change is flagged "no functional change"; above 1 = never
-overhead_s = 0.5                         # added to a test's duration in the efficiency score only (start, setup, results); 0 = none
-
-[llm]                                    # optional: the local model server (tsel llm start)
-url = "http://127.0.0.1:8080"            # any OpenAI-compatible server; Ollama: "http://127.0.0.1:11434"
-model = ""                               # model name, needed by Ollama only
-timeout_s = 600                          # longest wait for one answer
-
-[snapshots]                              # optional: what each step of the latest runs produced, to read
-keep = 100                               # runs kept, older ones are deleted; 0 = off
-path = "intermediates"                   # folder, relative to this file or absolute
-```
-
-Paths below (`catalog/`, `test_runs.jsonl`, ...) are relative to the store location. The budget `B` is not a setting: it is given with every call (`--budget`).
-
-**Tags** (`catalog/tags.yaml`). The template has a default tag set for embedded C (`gpio`, `uart`, `timer`, ...). The language model only assigns tags from this list. Edit it freely (`tsel tags` for a draft is not built):
-
-```yaml
-tags:
-  - name: timer
-    description: timers, counters, PWM and delays
-```
-
-**Test catalog** (`catalog/tests.yaml`), one entry per test, sorted by `id`:
-
-```yaml
-tests:
-  - id: "test/pwm/test_pwm.c::test_duty_cycle"   # required, <file>::<name>
-    name: test_duty_cycle                        # required
-    file: test/pwm/test_pwm.c                    # required
-    tags: [timer, gpio]                          # required, names from tags.yaml, may be empty
-    tagged_by: llm                               # llm | person; tags set by a person are never overwritten
-    requirements: []                             # optional, hardware, e.g. [board_a]; only stored for now
-    spec: ""                                     # optional, path or link to the test specification
-    description: ""                              # optional
-    active: true                                 # false = not found at the last analysed commit
-    suggested_tags: []                           # new tags the model proposes (name, description), until approved
-```
-
-The file can be edited by hand. A test that is not found gets `active: false` and becomes active again if it reappears; entries and tags set by a person are never deleted. Content hashes and used entities are in the cache.
-
-**History** (`test_runs.jsonl`), one line per executed test:
-
-```json
-{"test": "test/pwm/test_pwm.c::test_duty_cycle", "commit": "a1b2c3d", "date": "2025-03-14T10:22:00Z", "outcome": "passed", "duration_s": 12.4, "source": "imported", "selected_by_tool": false, "full_run": true, "provisional": false}
-```
-
-`full_run` says that all tests of the commit ran. This is the only copy. The `history` `FeatureProvider` computes its inputs from it on demand, only from runs older than the change. **The history inputs and `min_runs` use the same runs:** those in the tool's history, older than the change, of commits on main and not chosen by the tool. **History comes only from runs the tool did not choose**: runs with `selected_by_tool: true` are stored but left out, to avoid a feedback loop. They may still be training labels (real outcomes of tests that ran), and their durations may be used for the efficiency score.
-
-| Input | Definition (starting default) | Setting (`[[history.variant]]`) |
-|---|---|---|
-| failure rate | (failures + 1) / (runs + 2) over the last 20 and the last 100 runs of the test, or as many as there are | `windows` |
-| activity | number of runs of the test in the past 7 and 28 days | `days` |
-| time since the last failure | in commits; missing if it never failed | - |
-
-Duration is not a model input; its median (`duration_stat`) is used only for the efficiency score. A test that did not run gets no line.
-
-A missing value stays missing. Only inputs that mean the same in every project go to the base model: no test names, no file ids.
-
-**Pre-processing** (`[modules] input_transform`, **on by default**: `commit_log_zscore`; `none` switches it off). `commit_log_zscore` follows the Google study (Mehnaz et al., 2026), on the `static_graph` numbers only: for each change and column, over the tests the static analysis reaches, `x - min(x)`, then `log10(1 + x)`, then the z-score (a constant column becomes 0). Tests that are not reached keep their missing values.
-
-- Only the model sees the transformed numbers, in training and in prediction. Rounds keep the computed ones, and the fixed score is computed from those, so the switch can be changed without recomputing anything.
-- A model records the transform it was trained with and is used with it. After changing the setting, run `tsel train`.
-- `tsel evaluate` compares both in its table `preprocessing`; its other tables follow the setting of the workspace. On the examples the two showed no measurable difference ([docs/evaluation/preprocessing.md](docs/evaluation/preprocessing.md)).
-
-**`static_graph` inputs.** The call-graph features of the Google study (Mehnaz et al., 2026). In our graph an edge goes from the user to the used entity, so a change is followed backwards (`referenced_by`) to the tests that use what it reaches (`test_map`). Each value is computed per changed entity and test, then summarised as minimum, median and maximum over the changed entities.
-
-| Input | How from our graph | Data we lack |
-|---|---|---|
-| shortest path distance | breadth-first search from the changed entity to the test; 1 = the test uses it directly | none |
-| tree size | number of entities that depend on the changed one, directly or indirectly | none |
-| max outdegree | most outgoing edges of any entity on the shortest path to the test | none |
-| path enumeration | number of different paths from the changed entity to the test; a cycle counts as one point | none |
-| interface sensitivity | path enumeration, only for a changed entity that is part of an interface; otherwise 0 | nearly none: "not `static`" stands in for "public", since header declarations are not recorded |
-| static vs. runtime paths | static: whether a path exists in the graph; runtime: whether it was observed | **runtime part later (optional)**: execution traces |
-| affectedness score | how much the test's past call paths overlap with the paths of all tests that reach the changed entities | **later (optional)**: execution traces; a static stand-in would be a different input |
-| dynamic call intensity | how often the changed entity is called while the test runs | **later (optional)**: execution traces |
-| relative call weight | share of all calls of the test that go to the changed entity | **later (optional)**: execution traces |
-
-The first five need no test run and are built. The runtime ones need instrumented runs, which is hard on target hardware; the tool has no traces. In the code (`static_graph`): the summaries are over the changed entities that reach the test; the column `static_path` says whether any does; all edge kinds count; a changed test case itself has distance 0; a removed entity is followed in the graph from before the change (`ChangeContext.old_index`).
-
-**History variants to compare** (`tsel evaluate`). The numbers above are a starting default; a variant should be chosen on older commits and reported on the rest. Candidates:
-
-- failure rate over the last 5, 10, 20, 50, 100, 200 runs, or over 7 and 28 days
-- number of runs in the past 7 and 28 days
-- time since the last failure in commits, maybe also in days
-- later: raw run count, time since the last execution, similarity between the change and past failing changes
-
-**Tests with little history: variants to compare.** A test has little history if it has fewer than `min_runs` runs that the history inputs use; 20 is the first value to try. Replay on the example projects compares, on the same commits:
-
-| Variant | Such a test | Models |
-|---|---|---|
-| bypass (current rule) | skips the model; its risk score is the fixed score | XGBoost, logistic regression |
-| empty history | goes through the model with the failure rates left missing | XGBoost only |
-| filled history | goes through the model with the failure rates set to the median, or the mean, over the tests that do have enough history | XGBoost, logistic regression |
-
-- The aim of the last two: such a test is judged mainly by the static-analysis and relevance inputs; a first run of passes on unrelated changes should not make it look safe.
-- XGBoost accepts missing values and learns for each split which way they go, so it needs nothing filled in. This works only if rows with missing history are also in the training data. Logistic regression needs a filled value.
-- A filled value comes with an input giving the number of runs of the test, so the model can tell a filled value from a real one.
-- The value is computed from the history at the time of the change, never from later runs.
-- `min_failures` stays as it is: a workspace with too few failures sends all tests past its own model.
-- Open: what logistic regression gets for "time since the last failure" when there is none.
-- In the code: the `history` provider and the `min_runs` gate take the variant as `little` = `bypass` (default) | `empty` | `median` | `mean` (not a setting yet; for `tsel evaluate`).
-
-## History file (import)
-
-Old results, read by `history_json` (`tsel import`, replay):
-
-```json
-{
-  "commits": [
-    {
-      "sha": "a1b2c3d",
-      "parent": "9f8e7d6",
-      "date": "2025-03-14T10:22:00Z",
-      "full_run": true,
-      "runs": [
-        { "test": "test/pwm/test_pwm.c::test_duty_cycle", "outcome": "passed", "duration_s": 12.4 },
-        { "test": "test/adc/test_adc.c::test_dma_read",   "outcome": "failed", "duration_s": 48.0 }
-      ]
-    }
-  ]
-}
-```
-
-`sha` is the full commit id and `date` has a time zone. `full_run` (default false) marks a commit where all tests ran, for example nightly; only these show what every test would have done. `outcome` is `passed` or `failed`; `duration_s` may be left out. `parent` is not read.
+`test_frameworks = ["auto"]` (default) is all but `plain`. Not built: acutest and MinUnit tables, C++ frameworks (`c_raw` does not read C++), test names from recorded results (JUnit XML, TAP, CTest).
 
 ## Pipelines
 
-Two pipelines for daily use (A, D) and a replay (B) that repeats them over old history; C is a part of D. All are built from the same modules.
+| | Command | Does | Writes |
+|---|---|---|---|
+| A select | `select` | choose tests for a change | round, caches |
+| B replay | `replay` | A + D over old history | everything |
+| C catalog | `add-tests`, part of D | update the test catalog | catalog, cache |
+| D update | `update` | after a merge: catalog, results, model | everything |
 
-### A. Select tests for a pull request
+### A. Select tests for a change
 
-(A change flagged "no functional change" runs no tests, except those with risk ≥ `gate_risk` (default 0.8, above 1 = off): the flag comes from our own heuristics and may be wrong, so a very high risk is a second line of defence. In the average mode such a round enters the window with only those risks.) (The example workspaces set `overhead_s = 0`, because their tests take milliseconds; for a real project keep 0.5 s only if its tests have realistic durations.)
+```mermaid
+flowchart TD
+  CH["1 Change (base, head)"] --> SA["2a Static analysis"] & LLM["2b Tags (LLM)"]
+  TR["Older runs"] --> HI["2c History"]
+  SA --> IN["3 Inputs per test"]
+  LLM --> IN
+  HI --> IN
+  IN --> M["4a Risk model"]
+  IN --> FS["4b Fixed score"]
+  M --> RL["Risk list"]
+  FS --> RL
+  RL --> CB["5 Campaign"]
+  IN -- durations --> CB
+```
 
-**Average mode (default) and fixed budget.** Without `--budget`, a change has no time limit of its own. The tool runs every test of risk ≥ `theta_lo` whose efficiency score is at least a threshold λ, and tunes λ on the last `window` earlier rounds (their risks, with today's durations; a round with no functional change counts with risk 0) so that on average the changes use `target_share` of their full-suite time: one change may take 1 %, another 9 %. Until 10 earlier rounds exist the budget is `target_share` of the suite time of that change. `cap_share` > 0 limits one change to that many times the target (tests of risk ≥ `theta_hi` stay). With `--budget` the old behaviour is kept: a fixed number of seconds for this change (`stretch` in `[campaign]` lets risky tests run past it). Measured in [docs/evaluation/campaign_score.md](docs/evaluation/campaign_score.md); the evaluation's table `average` compares both.
+| # | Step | Modules |
+|---|---|---|
+| 1 | Diff of `base` to `head` (the two trees, not from the merge base) and the files of both | `VersionControl`, `FileLister` |
+| 2a | Facts of the files (unchanged files from the cache), graphs, changed entities | `SourceParser`, `CodeIndexer`, `ChangeLocator`, `FeatureProvider` |
+| 2b | Tags of the change; tests not in the catalog are tagged in memory | `Tagger`, `FeatureProvider` |
+| 2c | History inputs from runs older than the head commit | `RunStore`, `FeatureProvider` |
+| 3 | One row per test found at `head`; duration = `duration_stat` of its recorded runs, else `default_duration_s` | `InputBuilder`, `InputTransform`, `DurationProvider` |
+| 4 | Risks, see [Scores](#scores) | `HistoryGate`, `RiskModel`, `ColdStartScorer`, `RiskMerger` |
+| 5 | Campaign | `ChangeGate`, `CampaignBuilder` |
+
+**Campaign rules** (`threshold_budget`):
+
+- Tests with `r ≥ theta_hi` always run; their time comes out of the budget first.
+- Tests with `r < theta_lo` never run.
+- **No functional change** (no changed entity, and the model's flag if the tagger is on): only tests with `r ≥ gate_risk` run, as a second line of defence in case the flag is wrong.
+- **Fixed budget** (`--budget B`): fill by efficiency within `B` (a test that does not fit is skipped), or take the single highest-risk test that fits if its risk exceeds the sum of those.
+- **Average mode** (default, no `--budget`): no limit per change. Tests with efficiency ≥ λ run; λ is tuned on the last `window` earlier rounds (their risks, today's durations) so that on average changes use `target_share` of their suite time. With fewer than 10 earlier rounds the budget is `target_share` of this change's suite time. `cap_share` > 0 limits one change to that many times the target (`theta_hi` tests stay).
+- Tests run in decreasing efficiency.
+
+Smoke tests that must always run belong to the CI pipeline, not to this tool. `--recall` marks the campaign as prediction only.
 
 **Campaign settings** (`[campaign]`):
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `target_share` | 0.05 | average mode: average share of the suite time per change over many changes; 1 to 5 % was studied |
-| `window` | 100 | average mode: earlier changes that tune the threshold |
-| `cap_share` | 0 | optional hard limit: one change takes at most this many times the target; 0 = off. A cap of 3 gave about the same catch for less time on rtdrive and fewer failures on cJSON |
-| `gate_risk` | 0.8 | tests at or above this risk run even when the change is flagged "no functional change"; above 1 = off. On the examples 0.5, 0.8 and off gave the same counts |
-| `theta_lo`, `theta_hi` | 0.001, 0.8 | below `theta_lo` never chosen; at or above `theta_hi` always chosen |
-| `score`, `exponent` | linear, 1 | efficiency score, see "Scores" |
-| `overhead_s` | 0.5 | added to a test's duration **in the efficiency score only**; the budget and the reported times stay real. On the examples (tests of microseconds) 0.5 s was far worse than 0; the example workspaces set 0 |
+| `theta_lo`, `theta_hi` | 0.001, 0.8 | never / always chosen |
+| `target_share` | 0.05 | average mode: mean share of the suite time per change |
+| `window` | 100 | average mode: earlier changes that tune λ |
+| `cap_share` | 0 | average mode: one change takes at most this many times the target; 0 = off |
+| `gate_risk` | 0.8 | see "no functional change"; above 1 = off |
+| `overhead_s` | 0.5 | added to a duration in the efficiency score only; for tests of a few milliseconds set 0 |
+| `duration_stat` | `median` | `median` or `mean` |
+| `default_duration_s` | 0 | tests without a recorded duration; 0 = median of the known (1 s if none) |
+| `score` | `linear` | `linear` `r/c`, `duration_power` `r/c^p`, `risk_power` `r^k/c`, `hazard` `-ln(1-r)/c^p`, with `c = d + overhead_s` |
+| `exponent` | 1 | `p` or `k`, 0 to 8 |
+| `stretch`, `stretch_risk` | 0, 1 | fixed budget: tests with `r ≥ stretch_risk` may exceed `B` by `stretch · B` |
 
-Read-only (the prototype also writes the round and the cache). The input groups can be switched off in `features` / `tagger`.
+The last three rows are not in the template file; add them to change them.
 
-```mermaid
-flowchart TD
-  CH["1 Change (base, head)"] --> SA["2a Static analysis"] & LLM["2b Relevance (LLM)"]
-  TR["Tests and their runs"] -- only older runs the tool did not choose --> HI["2c History"]
-  SA --> CF["Changed files: re-analysed<br/>in memory, nothing saved"]
-  CF --> IN["3 Inputs per test"]
-  LLM --> IN
-  HI --> IN
-  IN -- tests with history --> M["4a Risk model"]
-  IN -- tests without history --> FS["4b Fixed score"]
-  M --> RL["4 Risk list"]
-  FS --> RL
-  RL --> CB["5 Campaign: efficiency order, budget B"]
-  IN -- durations --> CB
-  CB --> OUT["Campaign"]
-  CACHE[("Cache: graph, LLM answers<br/>cache/")] -.-> SA & LLM
-  CAT[("Catalog<br/>catalog/")] -.-> LLM & TR
-  RUNS[("Test runs<br/>test_runs.jsonl")] -.-> TR
-  MODELS[("Models<br/>models/")] -.-> M
-  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
-  classDef memory stroke-dasharray:6 4,fill:#fff,stroke:#868e96,color:#000
-  class CAT,CACHE,RUNS,MODELS store
-  class CF memory
-```
+### B. Replay of old history
 
-Orange step = writes stored data (none in A); thick arrow = write; dotted arrow = read; thin arrow = order of the steps.
+Walks the commits of main from the first to the last one in the history file: **predict (A, recall mode), then update (D)**, so every prediction is on unseen data. Needs a workspace without recorded runs. `--warmup N` only updates the first N commits (history and catalog build-up); commits without runs are never predicted. `--train-every N` trains after every N-th commit with results. It is the way to get a trained model from old results, since training needs rounds with inputs.
 
-| # | Step | Module/interface | Writes |
-|---|---|---|---|
-| 1 | Diff and sources of the change | `VersionControl` | - |
-| 2a | Only the changed files are analysed again; the rest comes from the cache of main → test cases, changed entities, graph features | `SourceParser`, `CodeIndexer`, `ChangeLocator`, `FeatureProvider` | - |
-| 2b | One model call: tags of the change set and the "no functional change" flag; tests not in the catalog are tagged too, in memory → relevance score from the tag overlap with each test | `Tagger`, `FeatureProvider` | - |
-| 2c | Input: tests and their runs; the change only sets the cut-off date (merged runs older than it, only those the tool did not choose) → failure rates, activity, time since the last failure | `RunStore`, `CatalogStore`, `FeatureProvider` | - |
-| 3 | One row per active or new test; next to it the duration of each test: median of its recorded runs (`duration_stat`), or `default_duration_s` if it has none | `InputBuilder`, `DurationProvider` | - |
-| 4a | Tests with history: risk score from the fitted model | `HistoryGate`, `StateStore`, `ModelStore`, `RiskModel` | - |
-| 4b | Tests without history (all tests while the workspace has fewer than `min_failures` failures) go around the model: fixed score from static analysis and relevance. Both join into one risk list. Sending them through the model instead is compared later ("Tests with little history") | `HistoryGate`, `ColdStartScorer`, `RiskMerger` | - |
-| 5 | Input: risk list and durations (not a model input), efficiency = risk / (duration + `overhead_s`) by default, or another score from `[campaign] score`. No changed entity and flagged as no functional change (flag only if the language model is on) → none; `r ≥ theta_hi` always; of `r ≥ theta_lo` the highest efficiency score within `B`, or the single most valuable test that fits if better. Run in decreasing efficiency score | `ChangeGate`, `CampaignBuilder` | - |
+`replay` records predictions in the rounds but measures nothing; measuring is `tsel evaluate`.
 
-The campaign is the union of the two groups of step 5. If every risk is below `theta_lo`, no test runs. Smoke tests that must always run belong to the CI pipeline, not to this tool.
+### C. Update the test catalog
 
-The model prediction takes milliseconds. Linking the graph and the language model (one call per change and per new test) take longer: [docs/evaluation/pipeline_timing.md](docs/evaluation/pipeline_timing.md) (2026-12-03, CPU model: one call 59 to 78 s, a cold run 68 to 161 s). The model now runs on the GPU by default (see "Setup"): 0.6 to 2 s per call in a later check, not saved in a report. `import xgboost` is slimmed (scikit-learn is hidden during the import, which was 3.2 of 4.6 s).
+1. `SourceParser` lists the test cases and what each uses.
+2. `CatalogUpdater`: new tests, and tests whose code changed, are tagged. Tags with `tagged_by: person` are never overwritten.
+3. Tests not found get `active: false`, reappeared ones `active: true`. Nothing is deleted.
 
-### B. Replay of old history (training and evaluation)
+Later (not built): if many tests fit no tag, draft a revised tag set for a person to check.
 
-Slow (the language model), but done once.
+### D. Update after merge
 
 ```mermaid
 flowchart TD
-  L["Commits of main, oldest first"] --> W["Warm-up: first commits,<br/>update only (as D)"]
-  W --> P
-  subgraph LOOP["for each commit"]
-    P["1 Predict (as A)"] --> E["2 Evaluate"]
-    E --> D["3 Update (as D)"]
-  end
-  D -- next commit --> P
-  D -- none left --> OUT["Trained model, evaluation results"]
-  D ==>|writes| CAT[("Catalog<br/>catalog/")] & CACHE[("Cache: graph, LLM answers<br/>cache/")] & ROUNDS[("Rounds<br/>rounds/")]
-  D ==>|writes| RUNS[("Test runs<br/>test_runs.jsonl")] & MODELS[("Models<br/>models/")] & STATE[("State pointer<br/>state.json")]
-  classDef writes fill:#ffd8a8,stroke:#e8590c,color:#000
-  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
-  class D writes
-  class CAT,CACHE,ROUNDS,RUNS,MODELS,STATE store
-```
-
-Colours and arrows as in A; the reads are those of A and D and are not drawn again.
-
-| # | Step | Module/interface | Writes |
-|---|---|---|---|
-| 0 | Warm-up: the first commits are only updated, as in step 3 | pipeline D, `HistorySource` | all stores |
-| 1 | Predict with steps 1-5 of A (model or fixed score, durations to the campaign); skipped if the commit has no test runs | pipeline A, `HistorySource` | - |
-| 2 | Failures caught and missed, recall, precision, F1, time (see "Evaluation"); chosen tests with no recorded outcome are left out | `Evaluator` | - |
-| 3 | Update; without runs only catalog, cache and state | pipeline D | all stores |
-
-Predict first, update after, so every prediction is on unseen data (walk-forward). `replay` needs a workspace without recorded runs.
-
-**Warm-up.** At the start there is hardly any history, so failure rates mean little and almost every test is without history. The first part of the replay therefore only builds history: the catalog, the test runs, the rounds (D keeps the inputs in them) and the model. Its commits are not predicted and **not counted in any evaluation metric**, for the tool and the baselines alike. Its length is the option `--warmup N` (a number of commits); a result states the warm-up used and the commits and failures left to evaluate.
-
-### Evaluation
-
-`tsel evaluate` adds to the replay:
-
-- chronological split: train on the oldest 80 % of commits, test on the newest 20 %;
-- budget sweep: the same mean time per change for every method, over 5 to 50 % of the full-suite time;
-- baselines: random, failure rate, most recent failure, shortest first, static analysis alone; running all tests as the reference;
-- ablation: input groups switched on and off (change `features` in the settings);
-- history variants (see above);
-- base model: each workspace replayed from scratch and from a base model trained without that component, recall compared, mainly early in the history;
-- measures: failures caught and missed, change recall, test recall, precision, F1, mean and maximum time per change, APFDc, time the tool itself takes.
-
-**Built** (`pipelines/evaluate.py`, tables in `<ws>/reports/evaluation/results.md` and `results.json`; results in [docs/evaluation/](docs/evaluation/summary.md)):
-
-- The commits of main with recorded runs are split in time, `--test-share` held out (default 0.2). Nothing before the split is counted, so a warm-up is never in a metric. A model is trained once on the older commits and not updated. With `--blocks N` the held-out part is cut into N consecutive blocks, each with a model trained on all commits before it (rolling evaluation, for histories whose failures one split misses), and the results are pooled. The history inputs of a held-out commit use the real runs of all earlier commits.
-- Budgets are percent of the median time of all tests of a training commit.
-- `--simulated` adds simulated failing changes as training rows only, never as history or as evaluated changes, and only those made from a training commit.
-- Methods: model (xgboost, logreg), fixed score only (static analysis and relevance), static analysis alone (every test the dependency graph reaches from the change, whatever the budget), random (mean of 10 seeds), failure rate, most recent failure, shortest first, run all. Compared at one budget: `min_failures`, `theta_lo`, the little-history variants, input groups left out, the share and weight of simulated changes, and the exploration share (only chosen and random runs get recorded; the random ones count as history). Two more tables cut every method's order of the tests at 1 to 100 % of their number and of their time and count true and false positives and negatives per test and change (a positive is a failing test), precision, recall, accuracy and the failing changes with a failure caught; no budget, risk cut-off or change gate applies there.
-- Failures are also counted separately as new (the test did not fail at its last run) and repeated.
-- The compared settings are measured on the held-out commits, so a default picked from these tables is tuned on the data it is reported on.
-- Not built: base model, the history window variants, retraining after every commit, time of the tool itself. Evaluate reads nothing from the workspace's runs or models and changes only its cache and report.
-
-**Results of 5 December 2026** (27 columns, new campaign builder; one run, one seed; [docs/evaluation/2026-12-05/](docs/evaluation/2026-12-05/summary.md)). Failures caught, rolling evaluation (rtdrive 700, cJSON 539 failures):
-
-| Limit | rtdrive (old → new) | cJSON (old → new) |
-|---|---|---|
-| time budget 20 % per change | 636 → 636 | 423 → 419 |
-| time budget 10 % | 627 → 627 | 398 → 377 (397 with overhead 0) |
-| time budget 5 % | 604 → 611 | 356 → 357 |
-| average mode, target 5 %, overhead 0 | 596 (fixed budget 617) | 432 (fixed budget 367) |
-
-The new inputs and builder change little; average mode helps on cJSON, not on rtdrive. Details: [average_mode.md](docs/evaluation/2026-12-05/average_mode.md), [campaign_score.md](docs/evaluation/campaign_score.md).
-
-### D. Update after merge (main)
-
-The only writer of shared data. Runs after each merge, or later when the results of main (for example nightly) are there.
-
-```mermaid
-flowchart TD
-  IN["Merged commit, its test results"] --> AN["1a Static analysis"] & C["1b Update test catalog"]
-  AN --> REC["2 Record results"]
+  IN["Merged commit, test results"] --> AN["1a Static analysis"] & C["1b Update catalog"]
+  AN --> REC["2 Record round and results"]
   C --> REC
-  REC --> T["3 Train model"]
-  AN ==>|writes| CACHE[("Cache: graph, LLM answers<br/>cache/")]
-  C ==>|writes| CAT[("Catalog<br/>catalog/")] & CACHE
-  REC ==>|writes| ROUNDS[("Rounds<br/>rounds/")] & RUNS[("Test runs<br/>test_runs.jsonl")] & CACHE
-  T ==>|writes| MODELS[("Models<br/>models/")] & STATE[("State pointer<br/>state.json")]
-  classDef writes fill:#ffd8a8,stroke:#e8590c,color:#000
-  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
-  class AN,C,REC,T writes
-  class CAT,CACHE,ROUNDS,RUNS,MODELS,STATE store
+  REC --> T["3 Train, set state"]
 ```
 
-Colours and arrows as in A. Reads are not drawn: 1b reads the catalog, cache and state, 2 the catalog, cache and test runs, 3 the test runs and rounds.
+| # | Step | Writes |
+|---|---|---|
+| 1a | Analyse the commit against its first parent | cache |
+| 1b | Update the catalog (C) | catalog |
+| 2 | Keep the round `select` made for this commit, so training sees the inputs at decision time; else build the inputs now. Record the results | rounds, runs |
+| 3 | Train on all rounds and runs; set the state | models, state |
 
-| # | Step | Module/interface | Writes |
-|---|---|---|---|
-| 1a | Analyse the changed files | `VersionControl`, `SourceParser`, `CodeIndexer`, `ChangeLocator` | `CacheStore` |
-| 1b | Update the test catalog, see C | `SourceParser`, `CatalogUpdater` | `CatalogStore`, `CacheStore` |
-| 2 | Build the inputs as in A from older runs, keep them in the round, then record the results, with `selected_by_tool` set; with `full_run` | `Tagger`, `FeatureProvider`, `InputBuilder` | `RoundStore`, `RunStore`, `CacheStore` |
-| 3 | Build the training set and train on it, then set the state; without results only the state is set | `TrainingSetBuilder`, `RiskModel` | `ModelStore`, `StateStore` |
+- A run counts as chosen by the tool if the commit's round has a non-recall campaign containing the test and the results are not a full run.
+- A commit not on main: results are stored `provisional` and are neither history nor training data; catalog and state do not change.
+- Results of a commit older than the last analysed one change neither catalog nor pointer.
 
-The model continues from the base model, if one is set, on all merged runs. Training may run less often than the merges, for example nightly (`tsel train`); a pull request only predicts.
+**Training** (`from_rounds`): one row per round and test that ran on that commit; failed once = failed; all weights equal. Runs chosen by the tool count (real outcomes). Columns are those of the newest round. XGBoost: 100 trees per training, depth 4, eta 0.1, one thread, fixed seed. With `[risk] base_model` the new trees are added on top of the base model (`logreg` cannot).
 
-### C. Update test catalog (step 1b of D)
+**Simulated failing changes** (`[risk] simulated`, off by default) add training rows weighted `simulated_weight`, up to `simulated_share` of real + simulated commits. Only those made from a commit with recorded runs; their runs are never recorded, so they are no history and do not count towards `min_failures`. Their commits must be in the repository.
 
-`tsel add-tests` runs it on its own, the first time over all tests.
+## Evaluation
 
-1. `SourceParser` lists the test cases with the functions, globals and registers each uses (cache). Steps 2 and 3 are `CatalogUpdater`.
-2. Compare with the catalog. New and changed tests get tags from the fixed tag set (language model); tests with `tagged_by: person` are never overwritten. For a new test the model may suggest a new tag, which waits for a developer's approval (see "Relevance by tags").
-3. Save the entries: tests not found get `active: false`, reappeared ones `active: true`.
-4. Optional: if many tests fit no tag, draft a revised tag set for a person to check (`TagSetDrafter`).
+`tsel evaluate` measures on recorded history without changing the workspace's runs or models (it writes its cache and report).
+
+- Chronological split: the newest `--test-share` of commits with runs (default 0.2) is held out. `--blocks N` cuts it into N blocks, each with a model trained on all commits before it; results are pooled.
+- A block's model is trained once. History inputs of a held-out commit use the real runs of all earlier commits.
+- Budgets (`--budget`, `--budgets`) are percent of the median full-suite time of the training commits.
+- Baselines: random, failure rate, most recent failure, shortest first, static analysis alone (all reached tests), run all.
+- Measures: failures caught and missed (also split into new and repeated), recall, precision, F1, time, APFDc; cuts of each method's order at 1 to 100 % of tests and of time.
+- Compared settings: campaign scores, average mode, `min_failures`, `theta_lo`, little-history variants, input groups left out, pre-processing, simulated share and weight, exploration share.
+- Compared settings are measured on the held-out commits, so a default picked from these tables is tuned on the data it is reported on.
+- Not built: base model comparison, history window variants, retraining after every commit, the tool's own run time.
+
+## Recall mode
+
+The tool only predicts; it does not influence which tests run.
+
+- Ideally all tests run. A subset works if chosen independently of the model (e.g. by Bazel).
+- Its runs are runs the tool did not choose. Recorded for a commit of main, they feed the history.
+- Only a run of all tests shows every missed failure.
+- **Idea, not designed:** a reward mostly for the risk of each test and partly for the order, like the loss of the Google study; the risk must stay close to a probability.
+
+**Open: all tests run through the tool.** Then there are no unchosen runs and the history gets no data. Options:
+
+1. **Exploration slice** (preferred): a small random share of all tests also runs, drawn independently of the model, so those runs count as unchosen even when the model picked the test too. Costs test time (5 %: about 20 runs per test in 400 changes).
+2. Separate history inputs from chosen runs, accepting the selection bias.
+3. Weight each chosen run by its pick probability; needs a random campaign rule.
+
+## Prototype and production
+
+The prototype assumes a **linear history** of main. Production parts only let the tool run at scale; they do not change precision or time saved, which the thesis shows.
+
+| | Prototype | Production (later) |
+|---|---|---|
+| history | linear, on main | parallel pull requests |
+| writes shared data | D, plus `select` (round, cache) and `add-tests` | only D, the post-merge pipeline |
+| pull request (A) | on commits of main, one after another | parallel, read-only; only changed files re-analysed, rest from main's cache |
+| storage | local files, one machine, one component | shared database, locking, monitoring |
+
+- D is the same code in both: replay calls it over history, production after each merge.
+- Main's cache may lag behind a pull request's base: entries are keyed by content, missing ones are recomputed.
+- Test cases live in git; their catalog entries and runs are written only by D.
+- The code of a new test counts as changed in the pull request that adds it, so its fixed score is high there.
+- A new test whose risk never gets high enough stays new; nightly full runs on main (the main source of labels) give it its first runs.
+- Pull request results do not reach training data. Later: promote them after merge (after squash or rebase this needs the review system's API; NXP platform not known).
+- Rejected: metadata in the analysed repository under `.tsel/`.
+
+**The thesis text differs and must be adjusted:** history is gated per test, not per project; it describes `.tsel/` metadata as the production design; it tags a test once, the prototype re-tags it when its code changes.
+
+## Workspace
+
+One folder per component, passed with `--ws`. `tsel init --ws <dir> --repo <path>` copies `workspace_template/` and sets `repo`.
+
+```
+ws/
+├── workspace.toml        settings and module names
+├── data/                 [store] path: all stored data
+│   ├── state.json        last analysed main commit, current model version
+│   ├── catalog/
+│   │   ├── tests.yaml    one entry per test, with tags (editable)
+│   │   └── tags.yaml     the tag set (editable)
+│   ├── test_runs.jsonl   one line per executed test, append-only
+│   ├── rounds/           <commit>.json per decision
+│   ├── models/           0001.bin + 0001.json, never overwritten
+│   └── cache/            file facts and LLM answers (safe to delete)
+├── reports/              campaigns, evaluation output
+└── intermediates/        run snapshots (safe to delete)
+```
+
+Rules of the stored data:
+
+1. All of it, including catalog and tag set, is reached only through the store interfaces at `[store]`. No other code assumes a folder.
+2. Cache keys: for file facts the content hash, path, parser version and settings; for tags the question, tagger version, `[llm]` url and model name, and tag set. Replacing the model file behind the same url does **not** invalidate cached tags. Entries are immutable and written atomically.
+3. The model learns only from commits of main.
+4. Only the catalog and `state.json` are changed in place.
+5. The cache can always be deleted; models can be rebuilt by training or replay.
+
+### Settings (`workspace.toml`)
+
+Unknown keys are errors. Template values, annotated: [workspace_template/workspace.toml](workspace_template/workspace.toml). `[campaign]` is listed under [pipeline A](#a-select-tests-for-a-change).
+
+| Setting | Template | Meaning |
+|---|---|---|
+| `[project] repo` | - | top folder of the git repository |
+| `sources`, `tests` | - | file patterns, relative to `repo`; `**` any folders, `*`, `?` inside a name |
+| `main_branch` | `main` | commits reachable from it count as merged |
+| `test_run_macros` | `RUN_TEST`, `T_RUN` | macros that run a test case |
+| `test_frameworks` | `["auto"]` | see above; also `plain_test_pattern`, `plain_test_folders` |
+| `isr_patterns` | `*_IRQHandler` | interrupt handler names |
+| `register_block_forms` | `["cast"]` | `cast` = `((T *)ADDR)`, `address` = `(&object)` |
+| `[modules] features` | 4 groups | input groups |
+| `tagger` | `llm_tagger` | `none` = no language model |
+| `input_transform` | `commit_log_zscore` | or `none` |
+| `risk` | `xgboost` | or `logreg` |
+| `files` (optional) | `globs` | or `json` with `[project] file_list` |
+| `vcs`, `analyzer`, `cold_start`, `campaign`, `history` | | one implementation each |
+| `[store] kind`, `path` | `local_files`, `data` | |
+| `[history] active`, `[[history.variant]]` | `default`: windows 20, 100; days 7, 28 | history columns |
+| `[risk] default_model` | `builtin` | see [Default model](#default-model) |
+| `min_runs` | 1 | fewer history runs: fixed score |
+| `min_failures` | 10 | failures needed before the own model is used |
+| `base_model` | `""` | model to continue from |
+| `simulated`, `simulated_share`, `simulated_weight` | `""`, 0.25, 0.5 | simulated training changes |
+| `[llm] url`, `model`, `timeout_s` | `http://127.0.0.1:8080`, `""`, 600 | model server; `model` only for Ollama |
+| `[relevance] formula` | `cosine` | or `coverage` |
+| `[snapshots] keep`, `path` | 100, `intermediates` | 0 = off |
+
+`[llm]`, `[relevance]`, `[snapshots]` are optional sections. The budget is not a setting.
+
+### Catalog and tag set
+
+`catalog/tags.yaml`. The template holds a flat default set for embedded C. `group` and `category` are optional; they enable the area and sibling questions, `aspect_risk` and group credit.
+
+```yaml
+tags:
+  - name: pwm
+    description: pulse width modulation
+    group: drivers          # area the tag belongs to
+    category: object        # general | area | object | platform
+```
+
+`catalog/tests.yaml`:
+
+```yaml
+tests:
+  - id: "test/pwm/test_pwm.c::test_duty_cycle"   # <file>::<name>
+    name: test_duty_cycle
+    file: test/pwm/test_pwm.c
+    tags: [timer, gpio]
+    slight: [gpio]           # of tags: half strength
+    tagged_by: llm           # llm | person (never overwritten)
+    requirements: []         # hardware; only stored
+    spec: ""                 # only stored
+    description: ""          # only stored
+    active: true             # false = not found at the last analysed commit
+    suggested_tags: []       # proposed new tags, until approved
+```
+
+### File formats
+
+History file (`import`, `replay`, `evaluate`):
+
+```json
+{"commits": [{"sha": "<full id>", "date": "2025-03-14T10:22:00Z", "full_run": true,
+  "runs": [{"test": "test/pwm/test_pwm.c::test_duty_cycle", "outcome": "passed", "duration_s": 12.4}]}]}
+```
+
+`date` has a time zone; `outcome` is `passed` or `failed`; `duration_s` and `full_run` may be left out. `full_run`: all tests ran.
+
+Results file (`update --results`): [examples/results.example.json](examples/results.example.json), optional keys `commit`, `full_run`.
 
 ## Run snapshots
 
-During each pipeline run every step writes what it produced as a readable JSON file into a folder of that run, so a person can follow the data and find where it goes wrong. The formats are those of [docs/data_flow.md](docs/data_flow.md). Built (`RunSnapshots` / `json_folder`, `[snapshots]`), every pipeline calls it; on by default, `keep = 100` runs.
+Every pipeline writes what each step produced as readable JSON, one folder per run in `<ws>/intermediates/` (`<UTC time>-<command>/`: `run.json` with status and error, then `01_<step>.json`, ...). Modules write nothing; the pipeline passes each result through `run.step(name, value)`.
 
-**How it fits the modules.** Modules write nothing. The pipeline hands each step's result to the writer (`run.step("diff", vcs.diff(base, head))`), which returns it unchanged.
-
-A run folder:
-
-```
-ws_motor_control/intermediates/
-└── 20261203T161118.050161Z-select/     start time (UTC) and command: sorts by age
-    ├── run.json                        command, arguments, start, end, status, error, list of files
-    ├── 01_commit.json                  one file per step, numbered in the order they ran
-    ├── 02_diff.json
-    └── ...
-```
-
-Files of `select`, in order (the numbers come from the order, so a switched-off input leaves no gap):
-
-| Step name | Content |
+| Command | Steps |
 |---|---|
-| `commit`, `diff` | `CommitInfo`, `Diff` |
-| `files` | `FileList`: the source and test files at the commit |
-| `facts_old`, `facts_new` | `FileFacts` of the changed files only |
-| `index`, `index_old` | `CodeIndex` after and before the change |
-| `changed_entities`, `change_tags` | `list[Entity]`, `ChangeTags` |
-| `tests` | `list[TestCase]`, the rows of all tables below |
-| `features_history`, `features_static_graph`, `features_relevance` | one `FeatureTable` per input group |
-| `fixed_score`, `inputs` | score per test; the joined `FeatureTable` the model gets |
-| `model_inputs` | only with an `input_transform`: that table as the model gets it |
-| `history_gate` | `{"with_history": [...], "without": [...]}` |
-| `model_rows` | the rows the model gets (tests with history only) |
-| `predicted`, `risks`, `durations` | model risks; merged risk list; seconds per test |
-| `campaign_inputs`, `average_threshold` | mode, budget, settings, number of earlier changes; average mode only: the tuned threshold |
-| `no_functional_change`, `campaign` | `true`/`false`; `Campaign` |
+| `select` | `commit`, `diff`, `files`, `facts_old`, `facts_new`, `index`, `index_old`, `changed_entities`, `change_tags`, `tests`, `features_<group>`, `fixed_score`, `inputs`, `history_gate`, `model_inputs`, `model_rows`, `predicted`, `risks`, `durations`, `campaign_inputs`, `average_threshold`, `no_functional_change`, `campaign`, `round` |
+| `update` | analysis steps, `catalog_change`, input steps (only without a round), `round`, `results`, `state`, `training_set`, `model_meta`, `state` |
+| `train` | `training_set`, `model_meta`, `state` |
+| `add-tests` | `commit`, `files`, `found_tests`, `catalog_change` |
+| `import` | `import` (counts) |
+| `replay` | `summary`, plus a run per inner `select` and `update` |
 
-`update` writes `commit` to `index_old` and `changed_entities`, then `catalog_change`, the input steps up to `inputs` (only if the commit has no round yet), `round`, `results` (the `TestRun`s recorded), `state`, `training_set`, `model_meta` and `state` again. `train` writes `training_set`, `model_meta`, `state`; `add-tests` writes `commit`, `found_tests`, `catalog_change`; `import` writes `import` (counts).
-
-**Not written:** the older test runs (they are in `test_runs.jsonl`, cut at the date in `commit`; for cJSON they would be 23 MB per run), whole source files (in git), facts of unchanged files (in the cache), and the model file (in `models/`; bytes show only their size).
-
-**Rules of the writer.**
-
-- Only the newest `keep` runs stay (default 100). A `replay` writes one run per `select` and `update` inside it, so only its last commits stay; older ones are deleted when a run starts. `keep = 0` writes and deletes nothing.
-- Only folders that look like a run and hold `run.json` are deleted. To keep a run for good, copy or rename its folder.
-- A failed run is kept, with `status: "failed"` and the error; the files up to that step are there. A run that was killed stays `running`.
-- A folder that cannot be written stops the run with an error. An old run that cannot be deleted (a file is open) is left for later.
-- The files hold code of the project (diffs, entity names), like the rest of the workspace.
-
-**Following.** Open the newest folder and read the files in order; compare two folders to see what a changed setting did. The tool never reads these files back. A step can be tried again on saved data with `tsel.serialize.from_dict`.
-
-**Replay.** The replay is one run with a `summary`, and every `select` and `update` inside it writes its own run, so after a replay only the newest `keep` of them stay (raise `keep` to see more commits).
-
-**Disk space**, measured with the built modules on one `select` up to the durations (the later steps are small):
-
-| Project | One run | 10 runs | Of it the two indexes |
-|---|---|---|---|
-| mini_c fixture | 0.06 MB | 0.6 MB | 0.04 MB |
-| rtdrive | 1.1 MB | 11 MB | 0.9 MB |
-| cJSON | 1.6 MB | 16 MB | 1.2 MB |
-
-Writing the cJSON files took 0.13 s. `update` and `train` also write the training set (about 200 bytes per row, an estimate).
+- Not written: older test runs, whole sources, facts of unchanged files, model bytes.
+- Only the newest `keep` runs stay; copy a folder to keep it. `keep = 0` writes nothing.
+- A failed run stays with `status: "failed"`. The files hold project code.
+- The tool never reads them back; `tsel.serialize.from_dict` loads a step for a retry.
 
 ## Commands
 
+All options and examples: [MANUAL.md](MANUAL.md).
+
 ```
-tsel init     --ws <dir> --repo <path>                      copy workspace_template and set repo
-tsel llm      start|stop|status [--cpu] [--port N]            the local model server (GPU if there is one)
-tsel tags     --ws <dir>                                    optional: draft catalog/tags.yaml (not built)
-tsel add-tests --ws <dir> [--commit <sha>]                  C, test catalog update
-tsel import   --ws <dir> --history history.json
-tsel select   --ws <dir> --base <sha> --head <sha> [--budget 900] [--recall] [--out file]   pipeline A (no --budget = average mode)
-tsel update   --ws <dir> --commit <sha> [--results results.json] [--no-train]   pipeline D, called by replay per commit
-tsel train    --ws <dir>                                    refit on all merged runs, new model
-tsel replay   --ws <dir> --history history.json [--budget 900] [--warmup N] [--train-every N]   pipeline B (no --budget = average mode)
-tsel base     --ws <dir> ... --out base.ubj                 shared base model (not built)
-tsel evaluate --ws <dir> --history history.json [--simulated simulated.json] [--test-share 0.2] [--blocks 1] [--budget 20] [--budgets 5,10,20,50]
+tsel init      --ws <dir> --repo <path>
+tsel add-tests --ws <dir> [--commit <sha>]
+tsel import    --ws <dir> --history <file>
+tsel select    --ws <dir> --base <commit> --head <commit> [--budget <s>] [--recall] [--out <file>]
+tsel update    --ws <dir> --commit <sha> [--results <file>] [--no-train]
+tsel train     --ws <dir>
+tsel replay    --ws <dir> --history <file> [--budget <s>] [--warmup N] [--train-every N]
+tsel evaluate  --ws <dir> --history <file> [--simulated <file>] [--test-share 0.2] [--blocks 1]
+               [--budget 20] [--budgets 5,10,20,50] [--out <dir>]
+tsel llm       start|stop|status [--port N] [--cpu] [--foreground] [--dry-run]
 ```
 
-`select` prints the campaign and writes it as JSON, so a CI job can read it. The tool does not run tests: CI runs the campaign and gives the results back to `update`.
+`select` prints the campaign and writes it as JSON. The tool does not run tests. Not built: `tags` (draft a tag set), `base` (train a shared base model).
 
-On Windows run them as `.\tsel.cmd ...`.
-
-
-**Choices of the pipelines** (open to change):
-
-- The tests of a change are those found in the code at its head; a catalog test that is not found there is not a candidate.
-- A recorded run counts as chosen by the tool if the commit's round has a campaign that was not in recall mode, the test is in it, and the results are not a full run.
-- `update` keeps the round that `select` made for the commit, so training uses the inputs at decision time. Results of an older commit than the last analysed one change neither the catalog nor the pointer.
-- While there is no model, every test gets the fixed score.
-- Simulated failing changes (`[risk] simulated`, off by default) are added to every training as rows of their own, weighted `simulated_weight`: only those made from a commit with recorded runs, so many that they are `simulated_share` of real and simulated. Their inputs are built as of the date of that commit and kept in the cache. Their runs are never recorded, so they are no history and do not count towards `min_failures`. Their commits must be in the repository.
-- `replay` predicts in recall mode. Results file: `examples/results.example.json`.
-
-## Setup (Windows; on Linux only the Python part so far)
-
-Everything lives inside the repository; nothing is installed on the system, and no admin rights or execution-policy bypass are needed.
+## Setup and development
 
 ```powershell
-scripts\setup.cmd         # Python packages into .venv\, llama.cpp + Qwen3.5 4B (Apache 2.0, 2.7 GB) into llm\
-.\tsel.cmd llm start      # model server on http://127.0.0.1:8080 (also: llm status, llm stop)
+scripts\setup.cmd
+```
+```powershell
+.\tsel.cmd llm start
+```
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -t .
 ```
 
-`setup.cmd` is a batch file (the PowerShell execution policy does not apply) that runs `scripts/setup.py` with Python 3.12 or newer, getting uv and a Python first if there is none. Versions and SHA-256 sums of llama.cpp and the model are fixed in `setup.py`. Options (`--offline`, `--dry-run`, `--cpu`, `--gpu`, `--no-llm`): [MANUAL.md](MANUAL.md).
+- Everything is installed inside the repository (`.venv\`, `llm\`, and `.python\`, `.tools\` if Python had to be fetched; none in git). No admin rights. llama.cpp and model versions and SHA-256 sums are fixed in `scripts/setup.py`.
+- Model: Qwen3.5 4B, Apache 2.0, 2.7 GB. With `nvidia-smi` present the CUDA build runs it on the GPU (about 3.5 GB of GPU memory), otherwise CPU.
+- One server (port 8080) is shared by all runs; never start a second one.
+- `import xgboost` hides scikit-learn during the import, which makes it much faster.
 
-**GPU is the default:** with an NVIDIA GPU, setup also gets the CUDA build of llama.cpp (about 750 MB) and `llm start` runs the model on the GPU (about 3.5 GB of free GPU memory); without one, or with `llm start --cpu`, on the CPU. The server is on port 8080 (`[llm] url`); one server can be shared by several runs, and never start a second one. It reuses the cached start of the prompt (the tag list), so calls that share it are faster.
+### Linux
 
-`.python\`, `.venv\`, `.tools\` and `llm\` are not in git. After moving the repository, delete `.venv\` and run setup again. Another model or API is another `LlmClient`.
+Planned; rules that keep it open: `pathlib` only; stored paths relative with `/` and exact case; programs found with `shutil.which` and started with argument lists; UTF-8, LF, UTC; every dependency exists for both systems; logic in Python, `.cmd` files only as wrappers. `setup.py` downloads llama.cpp for Windows only.
+
+Upgrades that should not touch the pipelines: another `LlmClient` (Claude, Gemini); SQLite or a shared database behind the store interfaces; another `RiskModel`; a parser in another language behind an adapter that exchanges JSON with an external program.
+
+### Folders
+
+```
+├── scripts/              setup.cmd, setup.py
+├── tsel.cmd              runs the tool without activating .venv
+├── workspace_template/   copied by tsel init
+├── src/tsel/
+│   ├── cli.py  llm_server.py  config.py  registry.py  assembly.py  types.py
+│   ├── ports/            interfaces
+│   ├── modules/          vcs, files, code, llm, store, history, catalog, features,
+│   │                     risk, campaign, evaluation, snapshot
+│   ├── models/           the default model
+│   └── pipelines/        select, update_after_merge, replay, add_tests, import_history, train, evaluate
+├── tests/                contract/, pipelines/, per-module folders, fixtures/
+├── tools/                studies: campaign_study, learning_curve, default_model_study,
+│                         feature_importance, ablation_llm + ablation_report
+├── examples/             example projects, history files, generators
+└── docs/                 data_flow.md, evaluation/
+```
 
 ## Scope
 
-See "Prototype and production" for what is left for production.
+**In scope:** offline command-line tool; own static analysis of raw C before preprocessing, over all build configurations (not Kythe or Joern, see the thesis); test → code mapping read from test code, no coverage; XGBoost per workspace, logistic regression for comparison; local language model; replay of recorded history.
 
-In scope: a command-line tool on an ordinary computer, working offline; our own static analysis of raw C sources, before preprocessing, over the union of all build configurations (Kythe and Joern are not used, see the thesis); a test-to-code mapping read from the test code, so no test runs and no coverage is measured; an XGBoost risk model per workspace, continued from a shared base model, with logistic regression as a comparison; a local language model by default; replay on recorded history, which is also the evaluation.
+**Out of scope:** flaky tests (assumed excluded from the history beforehand), build file changes (Makefile, CMake, Bazel), converting CI records to the history JSON, running tests, a per-change budget that adapts itself.
 
-Example projects ([examples/README.md](examples/README.md)):
+The tool is meant for NXP, where the final training runs without us, so the approach is proved on public projects: cJSON (real history plus generated bugs), rtdrive (generated), Zephyr (planned), see [examples/README.md](examples/README.md).
 
-| Project | State |
-|---|---|
-| cJSON | real history plus generated bug and fix commits; 850 commits on the first-parent line |
-| rtdrive | generated, 801 pull requests, 386 of them with a failing test; the earlier 120-PR history is kept as `rtdrive_v1` |
-| Zephyr | **plan only** ([docs/zephyr_plan.md](docs/zephyr_plan.md)): individual ZTEST cases on the host-runnable `native_sim` subset, mutations for training, real failing pull requests for evaluation. The `ztest` adapter exists; no history is collected, since a full real-time run of the history takes days (about 12 min per commit for `tests/kernel`) |
-
-The tool is meant for NXP, where the final training runs without us, so the approach is proved on large public projects.
-
-Out of scope: flaky tests (assumed found and excluded before the history reaches the tool), changes to build files (Makefile, CMake, Bazel), converting CI records to the history JSON (a small script per CI system), running the tests, a per-change budget that adapts itself (the average mode below covers the average over many changes).
-
-Open: whether an approved new tag should also be offered to the tests tagged before it; the warm-up size; the exact fixed score and `min_failures`; how registers and test cases are written in the NXP sources; whether Qwen 4B tags well enough; the thesis tags a test once, the prototype re-tags it when its code changes (adjust the thesis or the tool).
+**Open:** whether an approved new tag is offered to already tagged tests; warm-up size; the exact fixed score and `min_failures`; how registers and test cases are written in NXP sources; whether the 4B model tags well enough; calibration of the fixed score; whether renaming a parameter should count as a change.

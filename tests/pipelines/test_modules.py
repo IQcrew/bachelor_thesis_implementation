@@ -49,7 +49,7 @@ class Tagger(fakes.FakeTagger):
         self.tests.append(test.name)
         return t.TestTags([x.name for x in tagset.tags if x.name in source], [t.Tag("new")])
 
-    def tag_change(self, diff, tagset):
+    def tag_change(self, diff, tagset, impact=None):
         self.changes += 1
         return super().tag_change(diff, tagset)
 
