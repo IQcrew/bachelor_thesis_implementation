@@ -10,7 +10,7 @@ import math
 from statistics import fmean, pstdev
 
 from ...types import FeatureTable
-from .static_graph import MEASURES, SUMMARIES
+from .graph_columns import MEASURES, SUMMARIES
 
 COLUMNS = frozenset(f"{measure}_{summary}" for measure in MEASURES for summary, _ in SUMMARIES)
 

@@ -12,7 +12,7 @@ INTERFACES = {
     "tagger": ("Tagger",),
     "drafter": ("TagSetDrafter",),
     "rater": ("RelevanceRater",),
-    "store": ("CatalogStore", "RunStore", "RoundStore", "ModelStore", "CacheStore", "StateStore"),
+    "store": ("CatalogStore", "RunStore", "RoundStore", "ModelStore", "CacheStore", "StateStore", "Store"),
     "history": ("HistorySource",),
     "simulated": ("SimulatedSource",),
     "catalog_updater": ("CatalogUpdater",),

@@ -1,27 +1,22 @@
 """The command line: read the arguments, build the modules, call a pipeline, print what it did."""
 import argparse
-import json
-import shutil
 import sys
 from pathlib import Path
 
-from . import llm_server, registry
-from .assembly import build_experiment, build_tools
+from . import llm_server
+from .assembly import build_experiment, build_history, build_simulated_changes, build_tools
 from .config import load_config
 from .pipelines.add_tests import add_tests
-from .pipelines.evaluate import evaluate
+from .pipelines.evaluate import EvaluateOptions, evaluate
 from .pipelines.import_history import import_history
 from .pipelines.replay import replay
+from .pipelines.results import load_results, write_campaign
 from .pipelines.select import select
 from .pipelines.train import train
 from .pipelines.update_after_merge import update
 from .ports.errors import ModuleError
-from .serialize import to_dict
-from .times import parse_time
-from .types import CommitRecord, Round, TestRun
-
-TEMPLATE = Path(__file__).resolve().parents[2] / "workspace_template"
-NO_DATE = parse_time("2000-01-01T00:00:00Z")    # a results file has none; the commit's is used
+from .types import Round
+from .workspace import init_workspace
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -105,15 +100,7 @@ def _llm(args) -> int:
 
 
 def _init(ws: Path, repo: Path) -> None:
-    if (ws / "workspace.toml").exists():
-        raise ValueError(f"{ws / 'workspace.toml'} exists already")
-    if not repo.is_dir():
-        raise ValueError(f"no such folder: {repo}")
-    shutil.copytree(TEMPLATE, ws, dirs_exist_ok=True)
-    settings = ws / "workspace.toml"
-    path = json.dumps(repo.resolve().as_posix(), ensure_ascii=False)
-    text = settings.read_text(encoding="utf-8").replace('repo = "CHANGE_ME"', f"repo = {path}", 1)
-    settings.write_bytes(text.encode("utf-8"))
+    init_workspace(ws, repo)
     print(f"workspace {ws}: now set sources and tests in workspace.toml, edit "
           "data/catalog/tags.yaml, then run tsel add-tests")
 
@@ -124,9 +111,10 @@ def _evaluate(args, config) -> None:
     except ValueError:
         raise ValueError(f"--budgets must be numbers with commas, not {args.budgets!r}") from None
     out = args.out or config.workspace / "reports" / "evaluation"
-    done = evaluate(build_experiment(config), registry.build("history", config, path=args.history),
-                    registry.build("simulated", config, path=args.simulated).changes() if args.simulated else [], out, args.test_share, budgets, args.budget,
-                    args.blocks, progress=lambda text: print(text, file=sys.stderr))
+    options = EvaluateOptions(args.test_share, budgets, args.budget, args.blocks,
+                              progress=lambda text: print(text, file=sys.stderr))
+    simulated = build_simulated_changes(config, args.simulated) if args.simulated else []
+    done = evaluate(build_experiment(config), build_history(config, args.history), simulated, out, options)
     print(done)
     print(f"tables in {out / 'results.md'}")
 
@@ -142,17 +130,13 @@ def _run(args, config) -> None:
         print(f"{len(tools.store.tests(active_only=True))} active tests "
               f"({len(change.changed)} new or changed, {len(change.inactive)} now inactive)")
     elif args.command == "import":
-        imported, skipped = import_history(tools, registry.build("history", config, path=args.history))
+        imported, skipped = import_history(tools, build_history(config, args.history))
         print(f"{imported} commits imported, {skipped} already there")
     elif args.command == "select":
         rnd = select(tools, args.base, args.head, args.budget, args.recall)
         _print_campaign(rnd, args.out or config.workspace / "reports" / f"campaign-{rnd.commit[:12]}.json")
     elif args.command == "update":
-        results = _read_results(args.results) if args.results else None
-        if results and results.commit:
-            sha, theirs = tools.vcs.commit(args.commit).sha, tools.vcs.commit(results.commit).sha
-            if sha != theirs:
-                raise ValueError(f"{args.results} holds results of {theirs}, not of {sha}")
+        results = load_results(tools, args.commit, args.results) if args.results else None
         done = update(tools, args.commit, results, training=not args.no_train)
         print(f"{done.commit[:12]}: {done.runs_recorded} runs recorded"
               f"{'' if done.on_main else ' (not on main: provisional)'}, "
@@ -161,31 +145,14 @@ def _run(args, config) -> None:
         version = train(tools)
         print(f"model {version}" if version else "no model: no round has results yet")
     elif args.command == "replay":
-        done = replay(tools, registry.build("history", config, path=args.history), args.budget,
+        done = replay(tools, build_history(config, args.history), args.budget,
                       args.warmup, args.train_every, progress=lambda text: print(text, file=sys.stderr))
         print(f"{done.commits} commits, {done.predicted} predicted, {done.runs} runs recorded")
 
 
-def _read_results(path: Path) -> CommitRecord:
-    """{"commit": optional, "full_run": optional, "runs": [{"test", "outcome", "duration_s"}]}"""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
-        commit, full_run = data.get("commit", ""), data.get("full_run", False)
-        if type(full_run) is not bool or not isinstance(commit, str):
-            raise TypeError("commit must be text, full_run true or false")
-        runs = [TestRun(r["test"], commit, NO_DATE, r["outcome"], r.get("duration_s"))
-                for r in data["runs"]]
-    except (KeyError, TypeError, AttributeError, ValueError) as error:
-        raise ValueError(f"{path}: bad results file: {error!r}") from error
-    return CommitRecord(commit, NO_DATE, full_run, runs)
-
-
 def _print_campaign(rnd: Round, out: Path) -> None:
     items = rnd.campaign.items
-    data = {"commit": rnd.commit, "budget_s": rnd.budget_s, "recall": rnd.recall,
-            "model_version": rnd.model_version, "tests": to_dict(items)}
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_bytes((json.dumps(data, indent=2) + "\n").encode("utf-8"))
+    write_campaign(rnd, out)
     total = sum(i.duration_s for i in items)
     limit = "average mode" if rnd.budget_s is None else f"budget {rnd.budget_s:g} s"
     print(f"{len(items)} of {len(rnd.risks)} tests, {total:.3f} s ({limit}), "

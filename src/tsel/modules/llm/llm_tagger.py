@@ -150,10 +150,7 @@ class LlmTagger:
         self.client, self.max_chars = client, max_chars
 
     @classmethod
-    def from_settings(cls, config, llm: LlmClient | None = None):
-        if llm is None:
-            from ... import registry
-            llm = registry.build("llm", config)
+    def from_settings(cls, config, llm: LlmClient):
         return cls(llm)
 
     def tag_change(self, diff: Diff, tagset: TagSet, impact: list[str] | None = None) -> ChangeTags:

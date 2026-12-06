@@ -20,3 +20,11 @@ class CampaignBuilder(Module, Protocol):
               budget_s: float, settings: CampaignSettings) -> Campaign:
         """efficiency = risk / duration (an implementation may add an overhead to the duration, here
         and only here); items in decreasing efficiency."""
+
+    def average_threshold(self, changes: list[tuple[dict[TestId, float], dict[TestId, float]]],
+                          target: float, settings: CampaignSettings) -> float:
+        """The min_score at which these earlier changes (risks, durations) use `target` of their
+        suite time on average (average mode)."""
+
+    def with_settings(self, **changes) -> "CampaignBuilder":
+        """The same builder with some of its settings changed (average mode, comparisons)."""

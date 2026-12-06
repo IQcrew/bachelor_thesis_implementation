@@ -106,7 +106,8 @@ class CampaignConfig:
 
 @dataclass
 class LlmSettings:
-    """The optional [llm] section: where the local model server is."""
+    """The optional [llm] section: switch for the language model, and where its server is."""
+    enabled: bool = True        # false: no model server, no tags, the inputs and the model use no tag column
     url: str = "http://127.0.0.1:8080"
     model: str = ""             # for a server with several models (Ollama); llama-server needs none
     timeout_s: float = 600.0
@@ -146,6 +147,11 @@ class Config:
     def repo_path(self) -> Path:
         return self.resolve(self.project.repo)
 
+    @property
+    def llm_on(self) -> bool:
+        """[llm] enabled: the language model, its tags and the inputs that need them are used."""
+        return self.llm.enabled
+
     def active_history(self) -> HistoryVariant:
         return next(v for v in self.history.variant if v.name == self.history.active)
 
@@ -176,6 +182,8 @@ def _check(config: Config) -> None:
         raise ValueError("[project] register_block_forms may hold cast and address")
     if not 0 <= config.risk.simulated_share < 1 or not config.risk.simulated_weight > 0:
         raise ValueError("[risk] needs 0 <= simulated_share < 1 and simulated_weight above 0")
+    if not isinstance(config.llm.enabled, bool):
+        raise ValueError("[llm] enabled must be true or false")
     if config.relevance.formula not in ("cosine", "coverage"):
         raise ValueError("[relevance] formula must be cosine or coverage")
     if config.snapshots.keep < 0:

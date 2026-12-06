@@ -1,7 +1,8 @@
 """What a framework adapter is: it knows how one framework writes test cases, nothing else."""
 from dataclasses import dataclass
 
-from ..declarations import Decl, _closing, _split_commas
+from ..declarations import Decl
+from ..tokens import closing, split_commas
 from ..lexer import Token
 
 
@@ -41,9 +42,9 @@ def calls(tokens: list[Token], wanted):
     """(macro or function name, its arguments as token lists) of every call that wanted accepts."""
     for i in range(len(tokens) - 1):
         if tokens[i].kind == "ident" and tokens[i + 1].text == "(" and wanted(tokens[i].text):
-            end = _closing(tokens, i + 1)
+            end = closing(tokens, i + 1)
             if end is not None:
-                yield tokens[i].text, _split_commas(tokens[i + 2:end])
+                yield tokens[i].text, split_commas(tokens[i + 2:end])
 
 
 def function_name(argument: list[Token]) -> str | None:

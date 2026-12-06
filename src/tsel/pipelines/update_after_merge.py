@@ -9,7 +9,8 @@ from dataclasses import dataclass, field
 
 from ..ports.snapshot import SnapshotRun
 from ..types import CatalogChange, CommitRecord, Round, TestRun
-from .common import Analysis, analyse, build_inputs, facts_at, parent_of
+from .analysis import Analysis, analyse, facts_at, parent_of
+from .inputs import build_inputs
 from .tools import Tools
 from .train import train_step
 

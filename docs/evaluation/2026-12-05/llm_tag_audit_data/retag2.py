@@ -17,8 +17,8 @@ from tsel.assembly import build_tools                      # noqa: E402
 from tsel.config import load_config                        # noqa: E402
 from tsel.modules.llm.llm_tagger import LlmTagger          # noqa: E402
 from tsel.modules.llm.local_llama import LocalLlama        # noqa: E402
-from tsel.pipelines.common import analyse, impact_notes    # noqa: E402
-from tsel.pipelines.samples import _Silent                 # noqa: E402
+from tsel.pipelines.analysis import analyse, impact_notes    # noqa: E402
+from tsel.ports.snapshot import NoSnapshots as _Silent                 # noqa: E402
 from tsel.types import TagSet, Tag                         # noqa: E402
 
 HERE = Path(__file__).resolve().parent

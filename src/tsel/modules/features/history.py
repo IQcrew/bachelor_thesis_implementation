@@ -8,14 +8,10 @@ history_runs tells a filled value from a real one). The HistoryGate takes the sa
 from datetime import timedelta
 from statistics import fmean, median
 
+from ...runs import usable
 from ...types import ChangeContext, FeatureTable, TestCase, TestId, TestRun
 
 LITTLE = ("bypass", "empty", "median", "mean")
-
-
-def usable(runs: list[TestRun]) -> list[TestRun]:
-    """The runs that count as history: of commits on main and not chosen by the tool."""
-    return [r for r in runs if not r.selected_by_tool and not r.provisional]
 
 
 class History:

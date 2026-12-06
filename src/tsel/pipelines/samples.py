@@ -6,9 +6,10 @@ from dataclasses import dataclass
 
 from ..modules.risk.fixed_score import as_column
 from ..ports.features import FeatureProvider
-from ..ports.snapshot import SnapshotRun
+from ..ports.snapshot import NoSnapshots
 from ..types import ChangeContext, FeatureTable, TestCase, TestId, TestRun
-from .common import analyse, classify, impact_notes
+from .analysis import analyse, impact_notes
+from .inputs import classify
 from .experiment import Experiment
 
 HISTORY = "history"             # the input group that is computed again for every setting
@@ -26,14 +27,6 @@ class Sample:
     reached: list[TestId]                       # by the static analysis baseline (needs the graph)
 
 
-class _Silent(SnapshotRun):
-    def step(self, name, value):
-        return value
-
-    def __exit__(self, kind, error, trace):
-        pass
-
-
 def _uses_runs(provider: FeatureProvider) -> bool:
     """Its values depend on the history of runs, so they are not kept with the sample."""
     return provider.name == HISTORY or getattr(provider, "uses_runs", False)
@@ -49,7 +42,7 @@ def collect(exp: Experiment, base: str, head: str, outcomes: list[TestRun], main
     """main_before: the commits of main up to base. date: if the change counts as made then
     (a simulated change takes the date of the commit it was made from)."""
     tools = exp.tools
-    analysis = analyse(tools, base, head, _Silent())
+    analysis = analyse(tools, base, head, NoSnapshots())
     info = analysis.head if date is None else dataclasses.replace(analysis.head, date=date)
     catalog = {test.id: test for test in tools.store.tests()}
     tagset = tools.store.tagset()

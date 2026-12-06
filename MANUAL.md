@@ -99,7 +99,19 @@ The language model labels code with tags. Start it once; all workspaces share it
 |---|---|
 | `add-tests`, `select`, `update`, `replay`, `evaluate` (answers already cached are reused) | `init`, `import`, `train` |
 
-To work without the model, set `tagger = "none"` in `[modules]`: no server needed, no relevance score.
+### Without the model (faster)
+
+In `workspace.toml`:
+
+```toml
+[llm]
+enabled = false
+```
+
+- No server, no tags, no `tags.yaml` needed. `scripts\setup.cmd --no-llm` is enough.
+- Works for the fixed score and for the trained model. The model uses only the columns that need no tags (static graph, history, change scope); the fixed score uses the static part alone.
+- The shipped default model reads tag columns, so it is off: until your own model exists (`min_failures` failures), the fixed score ranks all tests.
+- **One mode per workspace.** Set it before the first `add-tests`. Changing it later makes `select`, `update` and `train` stop with `tsel:` and a message; use a new workspace (`init`, then `import` the history again).
 
 ## 3. Set up a workspace
 
@@ -129,6 +141,8 @@ plain_test_pattern = "test_*"
 ```
 
 ### Tags (before the first `add-tests`)
+
+Skip this section and the next tag notes with `[llm] enabled = false`.
 
 `$ws\data\catalog\tags.yaml` lists the features of your project; the model only picks from it. The template has a general embedded C list.
 
@@ -330,7 +344,8 @@ In `workspace.toml`. A wrong key or value stops the tool with a message naming i
 | `[campaign] overhead_s` | 0.5 | seconds per test for start and setup, used in ranking only; **set 0 if tests take milliseconds** |
 | `[campaign] gate_risk` | 0.8 | threshold for running tests although the change looks non-functional; above 1 = never |
 | `[campaign] default_duration_s` | 0 | duration of tests never run (0 = median of known) |
-| `[modules] tagger` | `llm_tagger` | `none` = no language model |
+| `[llm] enabled` | `true` | `false` = no language model at all, faster ([section 2](#without-the-model-faster)); fix before the first `add-tests` |
+| `[modules] tagger` | `llm_tagger` | leave it; `none` only drops the tags, use `[llm] enabled` instead |
 | `[modules] features` | `history`, `static_graph`, `relevance`, `change_scope` | switch an input group off |
 | `[risk] min_failures` | 10 | failures needed before your own model replaces the shipped one |
 | `[risk] default_model` | `builtin` | `""` = no shipped model |
@@ -357,7 +372,8 @@ Back up `data\` (without `cache\`).
 
 | Message or symptom | Do |
 |---|---|
-| `no answer (...); is the model server running (tsel llm start)?` | `.\tsel.cmd llm start`; check `[llm] url` |
+| `no answer (...); is the model server running (tsel llm start)?` | `.\tsel.cmd llm start`; check `[llm] url`; or work without it: `[llm] enabled = false` in a new workspace |
+| `[llm] enabled is ..., but this workspace was used with ...` | the mode was changed; set it back, or use a new workspace |
 | `... not found; run scripts/setup.py first` | `scripts\setup.cmd` |
 | model runs on CPU despite a GPU | `scripts\setup.cmd --gpu`, then `llm stop`, `llm start` |
 | `0 active tests` | fix `tests`, `test_run_macros`, `test_frameworks` |

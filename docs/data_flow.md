@@ -85,7 +85,7 @@ flowchart TD
 | 3 | `SourceParser.parse_file` | `FileFacts` per file |
 | 4 | `CodeIndexer.build_index` (new and old commit) | `CodeIndex` |
 | 5 | `ChangeLocator.changed_entities` | `list[Entity]` |
-| 6 | `Tagger.tag_change`, `.tag_test` | `ChangeTags`, `TestTags` |
+| 6 | `Tagger.tag_change`, `.tag_test` (not with `[llm] enabled = false`: no Tagger, `ChangeTags` is `null`) | `ChangeTags`, `TestTags` |
 | 7 | pipeline puts together | `ChangeContext`, `list[TestCase]` |
 | 8 | each `FeatureProvider.compute` → `InputBuilder.join` | `FeatureTable` |
 | 9 | `ColdStartScorer.risk`, joined as column `fixed_score` | `dict[TestId, float]` |
@@ -94,6 +94,30 @@ flowchart TD
 | 12 | `DurationProvider.durations` | `dict[TestId, float]`, seconds > 0 |
 | 13 | `ChangeGate.no_functional_change` | `bool` |
 | 14 | `CampaignBuilder.build` | `Campaign` |
+
+### With `[llm] enabled = false`
+
+What the pipelines do differently; everything else is as above.
+
+```mermaid
+flowchart TD
+  CFG["workspace.toml<br/>[llm] enabled = false"] --> ASM["assembly"]
+  ASM -->|"no Tagger, no LlmClient"| CTX["ChangeContext<br/>change_tags = null"]
+  ASM -->|"features without relevance, change_labels"| FEAT["FeatureProviders"]
+  ASM -->|"builtin default model off"| RISK["risk: fixed score<br/>static part only"]
+  FEAT --> TBL["FeatureTable<br/>no tag columns"]
+  TBL --> RISK
+  TBL ==>|"features, modules without Tagger"| RO[("RoundStore")]
+  TBL ==>|"training: columns of the rounds"| MS[("ModelStore<br/>ModelMeta.features")]
+  RO -.->|"mode check: select, train"| CHK{"all rounds and the<br/>current model of this mode?"}
+  MS -.-> CHK
+  CHK -- no --> ERR["error: use a new workspace"]
+  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
+  class RO,MS store
+```
+
+- `Round.modules` has an entry `Tagger` only if the tagger was used. That entry is the mode of the round.
+- `ModelMeta.features` lists the columns a model reads. With the model off, none of them is a tag column.
 
 ## Pipelines D, C, import, replay
 

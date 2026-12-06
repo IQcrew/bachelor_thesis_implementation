@@ -40,13 +40,14 @@ class CommandLineTest(unittest.TestCase):
         self.assertEqual(found, code, out.getvalue() + err.getvalue())
         return out.getvalue() + err.getvalue()
 
-    def init(self):
+    def init(self, llm_off=False):
         self.tsel("init", "--ws", self.ws, "--repo", self.repo.path)
         settings = self.ws / "workspace.toml"
         text = settings.read_text(encoding="utf-8")
         for old, new in (('["CHANGE_ME/**/*.c", "CHANGE_ME/**/*.h"]', '["src/*.c", "src/*.h"]'),
                          ('["CHANGE_ME/**/*.c"]', '["test/*.c"]'),
-                         ('tagger = "llm_tagger"', 'tagger = "none"'),
+                         ('tagger = "llm_tagger"', 'tagger = "llm_tagger"' if llm_off else 'tagger = "none"'),
+                         ('enabled = true', 'enabled = false' if llm_off else 'enabled = true'),
                          ('min_failures = 10', 'min_failures = 0')):   # the mini history has few
             self.assertIn(old, text)
             text = text.replace(old, new)
@@ -89,6 +90,26 @@ class CommandLineTest(unittest.TestCase):
         self.assertTrue(list((self.ws / "intermediates").iterdir()))
         shutil.rmtree(self.ws / "data" / "cache")           # the cache can be deleted at any time
         self.assertEqual(self.select(self.first, self.change)["tests"], warm["tests"])
+
+    def test_without_the_llm_nothing_uses_tags(self):
+        """[llm] enabled = false with the tagger still named: no server is asked (none runs here)."""
+        self.init(llm_off=True)
+        self.tsel("add-tests", "--ws", self.ws, "--commit", self.first)
+        cold = self.select(self.first, self.change)
+        self.assertIsNone(cold["model_version"])                 # no builtin model: the fixed score
+        self.tsel("update", "--ws", self.ws, "--commit", self.first, "--results", self.results())
+        self.tsel("update", "--ws", self.ws, "--commit", self.change,
+                  "--results", self.results(failed=("test_send_writes_data",)))
+        self.assertIn("model 0", self.tsel("train", "--ws", self.ws))
+        meta = json.loads(next((self.ws / "data" / "models").glob("*.json")).read_text(encoding="utf-8"))
+        self.assertTrue(meta["features"])
+        self.assertFalse([c for c in meta["features"] if c in ("relevance", "aspect_risk") or c.startswith("tag_")])
+        self.assertNotIn(self.select(self.first, self.change)["model_version"], (None, "default"))
+        # switching the mode on a used workspace is refused
+        settings = self.ws / "workspace.toml"
+        settings.write_text(settings.read_text(encoding="utf-8").replace("enabled = false", "enabled = true"),
+                            encoding="utf-8")
+        self.assertIn("new workspace", self.tsel("train", "--ws", self.ws, code=1))
 
     def test_import_and_replay(self):
         self.init()

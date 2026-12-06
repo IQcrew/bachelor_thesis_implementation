@@ -8,9 +8,11 @@ from .modules.code.cached_parser import CachedParser
 from .modules.llm.cached_tagger import CachedTagger
 from .modules.risk.model_data import unpack
 from .pipelines.experiment import Experiment
+from .pipelines.inputs import LLM_FEATURES, uses_tags
 from .pipelines.tools import DefaultModel, Simulated, Tools
 from .serialize import from_dict
-from .types import CampaignSettings, ModelMeta
+from .ports.history import HistorySource
+from .types import CampaignSettings, ModelMeta, SimulatedChange
 
 BUILTIN_MODEL = Path(__file__).resolve().parent / "models" / "default_c.bin"
 
@@ -18,8 +20,8 @@ BUILTIN_MODEL = Path(__file__).resolve().parent / "models" / "default_c.bin"
 def load_default_model(config: Config) -> DefaultModel | None:
     """The model of [risk] default_model, with its ModelMeta from the .json beside it."""
     named = config.risk.default_model
-    if not named:
-        return None
+    if not named or (named == "builtin" and not config.llm_on):
+        return None                 # the builtin model reads tag columns; without the LLM the fixed score scores
     path = BUILTIN_MODEL if named == "builtin" else config.resolve(named)
     try:
         blob = path.read_bytes()
@@ -29,6 +31,8 @@ def load_default_model(config: Config) -> DefaultModel | None:
     except (OSError, ValueError) as error:
         raise ConfigError(f"[risk] default_model {path} cannot be read: {error} "
                           '(default_model = "" switches it off)') from error
+    if not config.llm_on and any(uses_tags(c) for c in meta.features):
+        raise ConfigError(f"[risk] default_model {path} reads tag columns, but [llm] enabled = false")
     return DefaultModel(blob, meta)
 
 
@@ -45,8 +49,8 @@ def build_tools(config: Config) -> Tools:
         "plain_test_pattern": project.plain_test_pattern,
         "plain_test_folders": project.plain_test_folders})
     tagger = None
-    if config.modules.tagger != "none":
-        tagger = CachedTagger(build("tagger"), store, {
+    if config.llm_on and config.modules.tagger != "none":
+        tagger = CachedTagger(build("tagger", llm=build("llm")), store, {
             "llm": config.modules.llm, "url": config.llm.url, "model": config.llm.model})
     base_model = None
     if config.risk.base_model:
@@ -56,11 +60,12 @@ def build_tools(config: Config) -> Tools:
             raise ConfigError(f"[risk] base_model cannot be read: {error}") from error
     simulated = None
     if config.risk.simulated:
-        source = build("simulated", path=config.resolve(config.risk.simulated))
-        simulated = Simulated(source.changes(), config.risk.simulated_share, config.risk.simulated_weight)
+        simulated = Simulated(build_simulated_changes(config, config.resolve(config.risk.simulated)),
+                              config.risk.simulated_share, config.risk.simulated_weight)
     return Tools(
         vcs=build("vcs", lister=lister), files=lister, parser=parser, indexer=build("indexer"), locator=build("locator"),
-        tagger=tagger, features=[build("features", name) for name in config.modules.features],
+        llm_on=config.llm_on, tagger=tagger, features=[build("features", name) for name in config.modules.features
+                  if config.llm_on or name not in LLM_FEATURES],
         input_builder=build("input_builder"), input_transform=build("input_transform"),
         transform_by_name=lambda name: build("input_transform", name), durations=build("durations"),
         history_gate=build("history_gate"), risk=build("risk"),
@@ -69,10 +74,21 @@ def build_tools(config: Config) -> Tools:
         campaign=build("campaign"), training_set=build("training_set"), store=store,
         snapshots=build("snapshots"),
         updater=lambda sources: build("catalog_updater", store=store, tagger=tagger, sources=sources),
-        settings=CampaignSettings(config.campaign.theta_lo, config.campaign.theta_hi, config.campaign.target_share,
-                                  config.campaign.window, config.campaign.cap_share, config.campaign.gate_risk),
+        settings=CampaignSettings(theta_lo=config.campaign.theta_lo, theta_hi=config.campaign.theta_hi,
+                                  target_share=config.campaign.target_share, window=config.campaign.window,
+                                  cap_share=config.campaign.cap_share, gate_risk=config.campaign.gate_risk),
         history_variant=config.history.active, main_branch=project.main_branch,
         base_model=base_model, simulated=simulated, default_model=load_default_model(config))
+
+
+def build_history(config: Config, path: Path) -> HistorySource:
+    """The old results in the file at `path`, for import, replay and evaluate."""
+    return registry.build("history", config, path=path)
+
+
+def build_simulated_changes(config: Config, path: Path) -> list[SimulatedChange]:
+    """The simulated failing changes in the file at `path`."""
+    return registry.build("simulated", config, path=path).changes()
 
 
 def build_experiment(config: Config) -> Experiment:
@@ -90,7 +106,10 @@ def build_experiment(config: Config) -> Experiment:
         return registry.create("risk", name, columns, class_weight)
 
     def baseline(name, seed):
-        return registry.build("baseline", config, name, **({"seed": seed} if name == "random" else {}))
+        inputs = {"seed": seed} if name == "random" else {}
+        if name == "static_reach":
+            inputs["graph"] = registry.build("features", config, "static_graph")
+        return registry.build("baseline", config, name, **inputs)
 
     return Experiment(
         tools=build_tools(config), history=history, gate=gate, risk=risk, baseline=baseline,

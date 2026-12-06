@@ -4,10 +4,9 @@ from dataclasses import dataclass, field
 
 from .lexer import Token
 from .patterns import ISR_WORDS
+from .tokens import PAIRS, closing, pointer_name, split_commas, top_groups
 
-PAIRS = {"(": ")", "[": "]", "{": "}"}
 _ATTRIBUTES = {"__attribute__", "__declspec", "__asm__", "__asm", "_Alignas", "__pragma"}
-_QUALIFIERS = {"const", "volatile", "restrict"}
 _STARTS_DECLARATION = {"static", "typedef", "extern", "void", "struct", "enum", "union"}
 
 
@@ -61,7 +60,7 @@ def split(tokens: list[Token]) -> tuple[list[Decl], list[str]]:
                 linkage += 1
                 start = i + 1
             else:
-                end = _closing(tokens, i)
+                end = closing(tokens, i)
                 if end is None:
                     warnings.append(f"line {tokens[i].line}: brace never closed")
                     end = count - 1
@@ -105,20 +104,6 @@ def _trim(tokens: list[Token]) -> list[Token]:
     return tokens[first:last]
 
 
-def _closing(tokens: list[Token], opening: int) -> int | None:
-    wanted, depth = PAIRS[tokens[opening].text], 0
-    for i in range(opening, len(tokens)):
-        if tokens[i].kind != "punct":
-            continue
-        if tokens[i].text == tokens[opening].text:
-            depth += 1
-        elif tokens[i].text == wanted:
-            depth -= 1
-            if depth == 0:
-                return i
-    return None
-
-
 def _ends_invocation(tokens: list[Token], start: int, end: int) -> bool:
     """A macro call without ";" followed by a new declaration."""
     following = next((t for t in tokens[end + 1:] if t.kind != "cond"), None)
@@ -126,7 +111,7 @@ def _ends_invocation(tokens: list[Token], start: int, end: int) -> bool:
         return False
     head = _code(tokens[start:end + 1])
     return (len(head) > 2 and head[0].kind == "ident" and head[1].text == "("
-            and _closing(head, 1) == len(head) - 1)
+            and closing(head, 1) == len(head) - 1)
 
 
 def _plain(tokens: list[Token]) -> tuple[list[Token], bool]:
@@ -135,7 +120,7 @@ def _plain(tokens: list[Token]) -> tuple[list[Token], bool]:
     while i < len(code):
         token = code[i]
         if token.text in _ATTRIBUTES and i + 1 < len(code) and code[i + 1].text == "(":
-            end = _closing(code, i + 1) or len(code) - 1
+            end = closing(code, i + 1) or len(code) - 1
             interrupt = interrupt or any(t.text.strip("_") == "interrupt" for t in code[i:end])
             i = end + 1
             continue
@@ -145,52 +130,6 @@ def _plain(tokens: list[Token]) -> tuple[list[Token], bool]:
             out.append(token)
         i += 1
     return out, interrupt
-
-
-def _split_commas(tokens: list[Token]) -> list[list[Token]]:
-    parts, depth = [[]], 0
-    for token in tokens:
-        if token.text in PAIRS:
-            depth += 1
-        elif token.text in (")", "]", "}"):
-            depth -= 1
-        if token.text == "," and depth == 0:
-            parts.append([])
-        else:
-            parts[-1].append(token)
-    return parts
-
-
-def _top_groups(tokens: list[Token]) -> list[tuple[int, int]]:
-    """(open, close) of the parentheses that are not inside any other bracket."""
-    groups, i = [], 0
-    while i < len(tokens):
-        if tokens[i].text in PAIRS:
-            end = _closing(tokens, i)
-            if end is None:
-                break
-            if tokens[i].text == "(":
-                groups.append((i, end))
-            i = end
-        i += 1
-    return groups
-
-
-def _pointer_name(tokens: list[Token]) -> int | None:
-    """Index of x in (*x), (*x[4]) or (CALL *x), the way function pointers are written."""
-    for opening, closing in _top_groups(tokens):
-        inner = tokens[opening + 1:closing]
-        if closing + 1 >= len(tokens) or tokens[closing + 1].text not in ("(", "["):
-            continue                                # a parameter list such as (T *x)
-        stop = next((i for i, t in enumerate(inner) if t.text != "*" and t.kind != "ident"), len(inner))
-        star = next((i for i in range(stop) if inner[i].text == "*"), None)
-        if star is None:
-            continue
-        names = [i for i in range(star, stop)
-                 if inner[i].kind == "ident" and inner[i].text not in _QUALIFIERS]
-        if names and (stop == len(inner) or inner[stop].text == "["):
-            return opening + 1 + names[-1]
-    return None
 
 
 def _declarator(tokens: list[Token]) -> tuple[str, int]:
@@ -209,10 +148,10 @@ def _declarator(tokens: list[Token]) -> tuple[str, int]:
         end -= 2
     if end and tokens[end - 1].kind == "ident":
         return "object", end - 1
-    pointer = _pointer_name(tokens[:end])
+    pointer = pointer_name(tokens[:end])
     if pointer is not None:
         return "object", pointer
-    groups = _top_groups(tokens[:end])
+    groups = top_groups(tokens[:end])
     for opening, _ in reversed(groups):
         before = opening - 1
         if before >= 0 and tokens[before].text == ")" and before >= 2 and tokens[before - 2].text == "(":
@@ -226,10 +165,10 @@ def _parameters(tokens: list[Token], name: int) -> list[list[Token]]:
     opening = next((i for i in range(name + 1, len(tokens)) if tokens[i].text == "("), None)
     if opening is None:
         return []
-    inner = tokens[opening + 1:_closing(tokens, opening) or len(tokens)]
+    inner = tokens[opening + 1:closing(tokens, opening) or len(tokens)]
     if [t.text for t in inner] in ([], ["void"]):
         return []
-    return _split_commas(inner)
+    return split_commas(inner)
 
 
 def _function(head: list[Token], tokens: list[Token], body: list[Token]) -> Decl | None:
@@ -238,7 +177,7 @@ def _function(head: list[Token], tokens: list[Token], body: list[Token]) -> Decl
         return None
     if plain[-1].text != ")":
         # words after the head: a macro such as NORETURN, or "interrupt 1"
-        groups = [(o, c) for o, c in _top_groups(plain) if o and plain[o - 1].kind == "ident"]
+        groups = [(o, c) for o, c in top_groups(plain) if o and plain[o - 1].kind == "ident"]
         if not groups or _continues(plain):
             return None
         tail = plain[groups[-1][1] + 1:]
@@ -269,12 +208,12 @@ def _record(tokens: list[Token]) -> tuple[int, int, int] | None:
             if j < len(tokens) and tokens[j].kind == "ident":
                 j += 1
             if j < len(tokens) and tokens[j].text == "{":
-                return i, j, _closing(tokens, j) or len(tokens) - 1
+                return i, j, closing(tokens, j) or len(tokens) - 1
     return None
 
 
 def _constants(body: list[Token]) -> list[str]:
-    parts = _split_commas(body[1:-1])
+    parts = split_commas(body[1:-1])
     return [part[0].text for part in parts if part and part[0].kind == "ident"]
 
 
@@ -297,7 +236,7 @@ def _declaration(chunk: list[Token]) -> list[Decl]:
         rest = plain[:opening] + plain[closing + 1:]
         names = [tag] if tag else []
         if typedef:
-            for part in _split_commas(plain[closing + 1:]):
+            for part in split_commas(plain[closing + 1:]):
                 what, index = _declarator(part)
                 if what != "none" and part[index].text not in names:
                     names.append(part[index].text)
@@ -311,7 +250,7 @@ def _declaration(chunk: list[Token]) -> list[Decl]:
         if not tag:                                         # variable of a nameless type
             decls = []
 
-    parts = _split_commas(rest)
+    parts = split_commas(rest)
     specifiers: list[Token] = []
     for number, part in enumerate(parts):
         equals = _initializer(part)
@@ -366,4 +305,4 @@ def _initializer(part: list[Token]) -> int | None:
 
 def _is_invocation(tokens: list[Token]) -> bool:
     return (len(tokens) > 2 and tokens[0].kind == "ident" and tokens[1].text == "("
-            and _closing(tokens, 1) == len(tokens) - 1 and _pointer_name(tokens) is None)
+            and closing(tokens, 1) == len(tokens) - 1 and pointer_name(tokens) is None)

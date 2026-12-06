@@ -4,7 +4,6 @@ import random
 
 from ...ports.features import FeatureProvider
 from ...types import Campaign, CampaignItem, ChangeContext, TestCase, TestId
-from ..features.static_graph import StaticGraph
 
 
 class _Ordered:
@@ -42,8 +41,8 @@ class StaticReach(_Ordered):
         self.graph = graph
 
     @classmethod
-    def from_settings(cls, config):
-        return cls(StaticGraph.from_settings(config))
+    def from_settings(cls, config, graph: FeatureProvider):
+        return cls(graph)
 
     def choose(self, ctx, tests, durations, budget_s):
         table = self.graph.compute(ctx, tests)

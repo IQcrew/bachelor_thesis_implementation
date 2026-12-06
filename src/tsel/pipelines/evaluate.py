@@ -11,196 +11,70 @@ settings and baselines on the same changes.
   from a training commit are used.
 - Nothing of the workspace changes except its cache and the report.
 
-The settings compared are in `COMPARISONS`. They are measured on the held-out commits, so a
+The settings compared are in evaluate_settings.py (`COMPARISONS`); the folds in evaluate_folds.py. They are measured on the held-out commits, so a
 default chosen from them is tuned on the data it is reported on.
 """
 import dataclasses
 import random
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
-from statistics import median
 
 from ..ports.history import HistorySource
-from ..types import (Campaign, CampaignItem, CampaignSettings, ChangeResult, CommitRecord, FeatureTable,
-                     MethodResult, Round, SimulatedChange, TrainingSet)
-from .common import (average_campaign, default_risks, gate_campaign, gated_risks, parent_of,
-                     training_rounds)
+from ..types import (Campaign, CampaignItem, CampaignSettings, ChangeResult, FeatureTable, MethodResult, Round,
+                     SimulatedChange, TrainingSet)
+from .decide import decide_campaign, gated_risks
+from .evaluate_folds import Data, Fold
+from .evaluate_settings import (AVERAGE, BASELINES, COMPARISONS, EXPLORATION, PROPOSED, SIMULATED, TODAY, TOGETHER,
+                                Setting)
 from .experiment import Experiment
 from .fractions import FRACTIONS, by_count, by_time
-from .samples import Sample, collect, inputs, older
-from .simulated import merge, pick_simulated
-
-SIM_WEIGHT = 0.5                # of a simulated row, a real one weighs 1
-LITTLE_RUNS = 20                # min_runs of the little-history variants (README: first value to try)
-BASELINES = (("random", "random", 10), ("failure rate", "failure_rate", 1),
-             ("most recent failure", "recent_failure", 1), ("shortest first", "shortest_first", 1))
+from .inputs import training_rounds
+from .risks import ScoringModel, predict_risks
+from .samples import Sample, inputs, older
+from .simulated import merge
 
 
-@dataclasses.dataclass(frozen=True)
-class Setting:
-    """One way to run the tool; None = as the workspace says."""
-    risk: str = "xgboost"
-    little: str = "bypass"
-    min_runs: int | None = None
-    min_failures: int | None = None
-    class_weight: str = "none"
-    without: tuple = ()             # inputs left out of the model, by the start of their name
-    sim_share: float = 0.0
-    sim_weight: float = SIM_WEIGHT
-    theta_lo: float | None = None
-    theta_hi: float | None = None
-    gate_risk: float | None = None  # risk from which a test runs although the change is flagged "no functional change"
-    average: bool = False           # average mode: the share is the target of the average, not a budget per change
-    cap: float | None = None        # average mode: most one change takes, in targets (None = as the workspace says)
-    campaign: tuple = ()            # ThresholdBudget settings as (name, value) pairs; () = as the workspace says
-    fixed_only: bool = False        # no model: the fixed score for every test
-    reach: str = ""                 # also run what the graph reaches: union | within (the budget)
-    transform: str | None = None    # the InputTransform of the model inputs
+def _quiet(text: str) -> None:
+    pass
 
 
-HISTORY_COLUMNS = ("failure_rate", "runs_last", "commits_since", "history_runs")
-GRAPH_COLUMNS = ("static_path", "distance", "tree_size", "max_outdegree", "paths", "interface_paths")
-COMPARISONS = {
-    "min_failures": [(f"min_failures = {n}", Setting(min_failures=n)) for n in (0, 5, 10, 20, 50)],
-    "theta_lo": [(f"theta_lo = {v:g}", Setting(theta_lo=v)) for v in (0.01, 0.001, 0.0001, 0.0)],
-    "little_history": (
-        [(f"xgboost, {v}", Setting(little=v, min_runs=LITTLE_RUNS))
-         for v in ("bypass", "empty", "median", "mean")]
-        + [(f"logreg, {v}", Setting("logreg", v, LITTLE_RUNS)) for v in ("bypass", "median", "mean")]),
-    "inputs": [("all inputs", Setting()), ("without history", Setting(without=HISTORY_COLUMNS)),
-               ("without static graph", Setting(without=GRAPH_COLUMNS)),
-               ("balanced class weight", Setting(class_weight="balanced"))],
-}
-# How the campaign builder ranks the tests (the model and everything else as the workspace says).
-# "linear" is the rule up to now. The thresholds are those of the workspace unless a row says so.
-COMPARISONS["campaign_score"] = [
-    # overhead_s 0 = the duration alone, as before; the others add it to the duration in the score
-    (label, Setting(theta_hi=hi, campaign=(("overhead_s", overhead),) + extra))
-    for label, hi, overhead, extra in (
-        ("linear (risk / duration)", None, 0.0, ()),
-        ("risk / duration^0.75", None, 0.0, (("score", "duration_power"), ("exponent", 0.75))),
-        ("risk / duration^0.5", None, 0.0, (("score", "duration_power"), ("exponent", 0.5))),
-        ("risk / duration^0.25", None, 0.0, (("score", "duration_power"), ("exponent", 0.25))),
-        ("risk only (duration^0)", None, 0.0, (("score", "duration_power"), ("exponent", 0.0))),
-        ("risk^2 / duration", None, 0.0, (("score", "risk_power"), ("exponent", 2.0))),
-        ("risk^3 / duration", None, 0.0, (("score", "risk_power"), ("exponent", 3.0))),
-        ("-ln(1 - risk) / duration", None, 0.0, (("score", "hazard"),)),
-        ("-ln(1 - risk) / duration^0.5", None, 0.0, (("score", "hazard"), ("exponent", 0.5))),
-        ("linear, always run risk >= 0.5", 0.5, 0.0, ()),
-        ("linear, always run risk >= 0.3", 0.3, 0.0, ()),
-        ("linear, risk >= 0.3 may stretch the budget by 50 %", None, 0.0, (("stretch", 0.5), ("stretch_risk", 0.3))),
-        ("risk / duration^0.5, risk >= 0.3 may stretch by 50 %", None, 0.0,
-         (("score", "duration_power"), ("exponent", 0.5), ("stretch", 0.5), ("stretch_risk", 0.3))),
-        ("linear, overhead 0.5 s", None, 0.5, ()),
-        ("linear, overhead 1 s", None, 1.0, ()),
-        ("-ln(1 - risk) / (duration + 0.5 s)", None, 0.5, (("score", "hazard"),)),
-        ("risk / (duration + 0.5 s)^0.5", None, 0.5, (("score", "duration_power"), ("exponent", 0.5))),
-    )
-]
-# Fixed budget per change against the average mode, at each budget share (as the target of the average
-# in the average mode). overhead_s 0 in all but the last row, as in campaign_score.
-AVERAGE = tuple(
-    (label, Setting(average=average, cap=cap, campaign=(("overhead_s", overhead),) + extra))
-    for label, average, cap, overhead, extra in (
-        ("fixed budget per change", False, None, 0.0, ()),
-        ("fixed budget + stretch 1.0 from risk 0.3", False, None, 0.0, (("stretch", 1.0), ("stretch_risk", 0.3))),
-        ("average mode", True, 0.0, 0.0, ()),
-        ("average mode, at most 3 x the target per change", True, 3.0, 0.0, ()),
-        ("average mode, overhead 0.5 s", True, 0.0, 0.5, ()),
-    ))
-# The Google pre-processing off and on, as the template sets the rest (simulated failures,
-# min_failures 10, theta_lo 0.001) and with no threshold, where only the model's order counts.
-_TRANSFORMS = (("raw", "none"), ("per-commit log z-score", "commit_log_zscore"))
-COMPARISONS["preprocessing"] = [
-    (f"{risk}, {label}{situation}", Setting(risk, transform=name, **values))
-    for situation, values in ((", usual thresholds", dict(sim_share=0.25, min_failures=10, theta_lo=0.001)),
-                              (", ranking only", dict(sim_share=0.25, min_failures=0, theta_lo=0.0)))
-    for risk in ("xgboost", "logreg")
-    for label, name in _TRANSFORMS]
-# The proposed settings, alone and together; all values given, whatever the workspace says.
-_TODAY = Setting(min_failures=0, theta_lo=0.01)
-_SIM = dataclasses.replace(_TODAY, sim_share=0.25)
-_PROPOSED = dataclasses.replace(_SIM, min_failures=10, theta_lo=0.001)
-TOGETHER = (
-    ("today", _TODAY),
-    ("min_failures 10 and theta_lo 0.001, no simulated", dataclasses.replace(_PROPOSED, sim_share=0.0)),
-    ("simulated 25 %", _SIM),
-    ("simulated, min_failures 10", dataclasses.replace(_SIM, min_failures=10)),
-    ("simulated, theta_lo 0.001", dataclasses.replace(_SIM, theta_lo=0.001)),
-    ("proposed: simulated, min_failures 10, theta_lo 0.001", _PROPOSED),
-    ("today + static reach", dataclasses.replace(_TODAY, reach="union")),
-    ("simulated 25 % + static reach", dataclasses.replace(_SIM, reach="union")),
-    ("proposed + static reach", dataclasses.replace(_PROPOSED, reach="union")),
-    ("today + static reach, within the budget", dataclasses.replace(_TODAY, reach="within")),
-    ("proposed + static reach, within the budget", dataclasses.replace(_PROPOSED, reach="within")),
-)
-SIMULATED = ((0.0, SIM_WEIGHT), (0.1, SIM_WEIGHT), (0.25, SIM_WEIGHT), (0.5, SIM_WEIGHT),
-             (0.25, 1.0), (0.5, 1.0))
-EXPLORATION = (0.0, 0.05, 0.1, 0.2)
+@dataclass
+class EvaluateOptions:
+    """test_share: the held-out share of the commits. blocks: the held-out part in so many
+    blocks. budget, budgets: percent of the median time of all tests of a training commit."""
+    test_share: float = 0.2
+    budgets: tuple = (5, 10, 20, 50)
+    budget: float = 20
+    blocks: int = 1
+    progress: Callable[[str], None] = _quiet
 
 
-def split_commits(commits: list, test_share: float) -> tuple[list, list]:
-    if not 0 < test_share < 1:
-        raise ValueError(f"the held-out share must be between 0 and 1, not {test_share}")
-    at = len(commits) - max(1, round(len(commits) * test_share))
-    if at < 1:
-        raise ValueError(f"{len(commits)} commits with runs are too few to split")
-    return commits[:at], commits[at:]
-
-
-def split_blocks(commits: list, test_share: float, blocks: int) -> list[tuple[list, list]]:
-    """The held-out commits cut into `blocks` consecutive parts: (all commits before, the part)."""
-    training, held_out = split_commits(commits, test_share)
-    if not 1 <= blocks <= len(held_out):
-        raise ValueError(f"the blocks must be between 1 and the {len(held_out)} held-out commits, not {blocks}")
-    ends = [len(training) + len(held_out) * i // blocks for i in range(blocks + 1)]
-    return [(commits[:a], commits[a:b]) for a, b in zip(ends, ends[1:])]
-
-
-def new_failures(commits: list[dict]) -> list[set]:
-    """commits: per commit test -> failed. The failing tests that did not fail at their last run."""
-    last, found = {}, []
-    for outcomes in commits:
-        found.append({test for test, failed in outcomes.items() if failed and not last.get(test)})
-        last.update(outcomes)
-    return found
-
-
-def evaluate(exp: Experiment, history: HistorySource, simulated: list[SimulatedChange],
-             out: Path, test_share: float = 0.2, budgets: tuple = (5, 10, 20, 50),
-             budget: float = 20, blocks: int = 1,
-             progress: Callable[[str], None] = lambda text: None) -> str:
-    """budgets, budget: percent of the median time of all tests of a training commit. Returns a line
-    saying what was evaluated."""
-    data = _Data(exp, history, simulated, test_share, blocks, progress)
-    shared = _Shared()
-    parts = [_Evaluation(exp, data, fold, shared, budget, progress).run(budgets) for fold in data.folds]
+def evaluate(exp: Experiment, history: HistorySource, simulated: list[SimulatedChange], out: Path,
+             options: EvaluateOptions = EvaluateOptions()) -> str:
+    """Returns a line saying what was evaluated."""
+    data = Data(exp, history, simulated, options.test_share, options.blocks, options.progress)
+    shared = Shared()
+    parts = [Evaluation(exp, data, fold, shared, options.budget, options.progress).run(options.budgets)
+             for fold in data.folds]
     pooled = parts[0]
     for part in parts[1:]:
         for result, more in zip(pooled, part):
             result.changes += more.changes
-    labels = {_asked(*sim): data.sim_label(*sim) for sim in SIMULATED}
+    labels = {asked(*sim): data.sim_label(*sim) for sim in SIMULATED}
     for result in pooled:
         if result.table == "simulated":
-            name, asked = result.method.split(", ", 1)
-            result.method = f"{name}, {labels[asked]}"
+            name, label = result.method.split(", ", 1)
+            result.method = f"{name}, {labels[label]}"
     exp.report.write(pooled, out)
-    return data.summary(budget)
+    return data.summary(options.budget)
 
 
-def _asked(share: float, weight: float) -> str:
+def asked(share: float, weight: float) -> str:
     return f"{share:.0%} asked, weight {weight:g}"
 
 
-@dataclasses.dataclass
-class _Fold:
-    train: list[Sample]
-    test: list[Sample]
-    picked: dict[float, list[SimulatedChange]]      # simulated share -> those used for training
-    full_time: float                        # median time of all tests of a training commit
-
-
-class _Shared:
+class Shared:
     """What the blocks of one evaluation share: input tables and the exploration loops."""
 
     def __init__(self):
@@ -209,80 +83,10 @@ class _Shared:
         self.windows: dict[tuple, list] = {}        # (setting, share) -> earlier changes, for the average mode
 
 
-class _Data:
-    """The samples: training, held-out and simulated changes, and the folds made of them."""
-
-    def __init__(self, exp, history, simulated, test_share, blocks, progress):
-        tools = exp.tools
-        records = {r.commit: r for r in history.commits() if r.runs}
-        main = tools.vcs.main_commits(tools.main_branch)
-        position = {c.sha: i for i, c in enumerate(main)}
-        shas = [c.sha for c in main]
-        commits = [c for c in main if c.sha in records]
-        splits = split_blocks(commits, test_share, blocks)
-        # Real runs in time order: the history every held-out change sees.
-        self.runs = sorted((dataclasses.replace(run, date=c.date) for c in commits
-                            for run in records[c.sha].runs), key=lambda r: r.date)
-        picks = [{share: pick_simulated(simulated, {c.sha for c in training}, len(training), share)
-                  for share, _ in SIMULATED} for training, _ in splits]
-        wanted = {c.sha: c for picked in picks for chosen in picked.values() for c in chosen}
-        samples = {}
-        for number, commit in enumerate(commits):
-            progress(f"inputs of commit {number + 1}/{len(commits)}")
-            outcomes = [dataclasses.replace(r, date=commit.date) for r in records[commit.sha].runs]
-            samples[commit.sha] = collect(exp, parent_of(commit), commit.sha, outcomes,
-                                          shas[:position[commit.sha]])
-        self.sim: dict[str, Sample] = {}
-        for number, (sha, change) in enumerate(wanted.items()):
-            progress(f"inputs of simulated change {number + 1}/{len(wanted)}")
-            at = position[change.source_commit]
-            date = main[at].date
-            outcomes = [dataclasses.replace(r, date=date) for r in change.runs]
-            self.sim[sha] = collect(exp, change.parent, sha, outcomes, shas[:at], date=date)
-        self.folds = []
-        for (training, block), picked in zip(splits, picks):
-            train = [samples[c.sha] for c in training]
-            self.folds.append(_Fold(train, [samples[c.sha] for c in block], picked, median(
-                sum(r.duration_s or 0.0 for r in s.outcomes) for s in train)))
-        failed = []
-        for commit in commits:
-            outcomes = {}
-            for run in records[commit.sha].runs:
-                outcomes[run.test] = outcomes.get(run.test, False) or run.outcome == "failed"
-            failed.append(outcomes)
-        self.new = dict(zip((c.sha for c in commits), new_failures(failed)))
-
-    def sim_label(self, share: float, weight: float) -> str:
-        counts = [len(f.picked[share]) for f in self.folds]
-        used = sum(counts) / (sum(counts) + sum(len(f.train) for f in self.folds))
-        many = f"{counts[0]}" if len(counts) == 1 else f"{min(counts)} to {max(counts)} per block"
-        return f"{share:.0%} asked, {used:.0%} used ({many}), weight {weight:g}"
-
-    def summary(self, budget) -> str:
-        test = [s for f in self.folds for s in f.test]
-
-        def failures(samples):
-            return sum(r.outcome == "failed" for s in samples for r in s.outcomes)
-
-        if len(self.folds) == 1:
-            split = f"{len(self.folds[0].train)} training and {len(test)} held-out commits"
-        else:
-            split = (f"{len(self.folds)} blocks over the last {len(test)} commits (first one trained on "
-                     f"{len(self.folds[0].train)}), failures per block "
-                     + " ".join(str(failures(f.test)) for f in self.folds))
-        return (f"{split}, {failures(test)} failures held out "
-                f"({sum(len(self.new[s.commit]) for s in test)} new), "
-                f"{sum(any(r.outcome == 'failed' for r in s.outcomes) for s in test)} failing commits, "
-                f"{len(self.sim)} simulated changes; budget {budget:g} % = "
-                + " to ".join(dict.fromkeys(
-                    f"{t * budget / 100:.3g}" for t in sorted(
-                        (min(f.full_time for f in self.folds), max(f.full_time for f in self.folds))))) + " s")
-
-
-class _Evaluation:
+class Evaluation:
     """Every method and setting on the held-out commits of one block."""
 
-    def __init__(self, exp: Experiment, data: _Data, fold: _Fold, shared: _Shared, budget: float, progress):
+    def __init__(self, exp: Experiment, data: Data, fold: Fold, shared: Shared, budget: float, progress):
         self.exp, self.data, self.fold, self.shared = exp, data, fold, shared
         self.budget, self.progress = budget, progress
         self._models = {}
@@ -317,7 +121,7 @@ class _Evaluation:
             add("together", label, self.tool(setting, self.budget))
         add("together", "static analysis alone", self.static())
         for share, weight in SIMULATED:
-            label = _asked(share, weight)       # evaluate() adds how many were used
+            label = asked(share, weight)       # evaluate() adds how many were used
             for setting in (model, logreg):
                 add("simulated", f"{setting.risk}, {label}",
                     self.tool(dataclasses.replace(setting, sim_share=share, sim_weight=weight), self.budget))
@@ -387,11 +191,12 @@ class _Evaluation:
         min_failures = exp.min_failures if setting.min_failures is None else setting.min_failures
         gate = exp.gate(setting.little, self._min_runs(setting), min_failures)
         settings = CampaignSettings(
-            tools.settings.theta_lo if setting.theta_lo is None else setting.theta_lo,
-            tools.settings.theta_hi if setting.theta_hi is None else setting.theta_hi,
-            share / 100 if setting.average else tools.settings.target_share, tools.settings.window,
-            tools.settings.cap_share if setting.cap is None else setting.cap,
-            tools.settings.gate_risk if setting.gate_risk is None else setting.gate_risk)
+            theta_lo=tools.settings.theta_lo if setting.theta_lo is None else setting.theta_lo,
+            theta_hi=tools.settings.theta_hi if setting.theta_hi is None else setting.theta_hi,
+            target_share=share / 100 if setting.average else tools.settings.target_share,
+            window=tools.settings.window,
+            cap_share=tools.settings.cap_share if setting.cap is None else setting.cap,
+            gate_risk=tools.settings.gate_risk if setting.gate_risk is None else setting.gate_risk)
         window = self.shared.windows.setdefault((setting, share), [])     # earlier changes, over the blocks
         builder = tools.campaign.with_settings(**dict(setting.campaign)) if setting.campaign else tools.campaign
         budget = self.fold.full_time * share / 100
@@ -407,18 +212,15 @@ class _Evaluation:
             past = older(recorded, sample.context.head.date)
             ids = [x.id for x in sample.tests]
             risks, durations = self._risks(setting, sample, past, trained, gate, explore is None)
-            if sample.no_change:
-                campaign = gate_campaign(builder, risks, durations, settings)
-            elif setting.reach == "within":
-                campaign = self._reach_first(sample, risks, durations, budget, settings)
-            elif setting.average:
-                campaign = average_campaign(builder, window, risks, durations, settings)
-            else:
-                campaign = builder.build(risks, durations, budget, settings)
+            within = (lambda: self._reach_first(sample, risks, durations, budget, settings)
+                      ) if setting.reach == "within" else None
+            campaign = decide_campaign(builder, risks, durations, settings, no_change=sample.no_change,
+                                       budget_s=None if setting.average else budget, earlier=window,
+                                       within=within)
             if setting.average:
                 window.append((gated_risks(risks, settings) if sample.no_change else risks, durations))
             # every test in the order the tool would run them, for APFDc
-            order = builder.build(risks, durations, float("inf"), CampaignSettings(0.0, 1.0))
+            order = builder.build(risks, durations, float("inf"), CampaignSettings(theta_lo=0.0, theta_hi=1.0))
             if setting.reach == "union":
                 campaign, order = _union(campaign, order, set(sample.reached))
             if explore is not None:
@@ -442,18 +244,11 @@ class _Evaluation:
         else:
             table = inputs(exp, sample, self._history(setting), past)
         durations = tools.durations.durations(ids, past)
-        if tools.default_model and not setting.fixed_only and (trained is None or not gate.enough_failures(past)):
-            return default_risks(tools, table), durations                       # as select does
-        with_history, without = gate.split(ids, past)
-        if trained is None:
-            with_history, without = [], ids
-        predicted = {}
-        if with_history:
-            table = self._transform(setting).transform(table)
-            rows = dict(zip(table.tests, table.values))
-            predicted = trained[0].predict(trained[1], FeatureTable(
-                table.columns, with_history, [rows[x] for x in with_history]))
-        return tools.risk_merger.merge(predicted, {x: sample.scores[x] for x in without}), durations
+        load = None if trained is None else (
+            lambda: ScoringModel(trained[0], trained[1], self._transform(setting)))
+        default = None if setting.fixed_only else tools.default_model         # as select does
+        risks, _ = predict_risks(tools, table, ids, past, sample.scores, gate, load, default)
+        return risks, durations
 
     def fractions(self) -> list[tuple[str, str, list, int]]:
         """(table, "share: method", results, seeds): every method's order of the tests of each
@@ -496,11 +291,11 @@ class _Evaluation:
                 runs.append(found)
             return runs
 
-        final = dataclasses.replace(_PROPOSED)
+        final = dataclasses.replace(PROPOSED)
         fixed = Setting(fixed_only=True)
         rankings["final output"] = ranked(final)
         rankings["final output, reached tests first"] = ranked(final, reach_first=True)
-        rankings["model without simulated"] = ranked(_TODAY)
+        rankings["model without simulated"] = ranked(TODAY)
         rankings["fixed score only"] = ranked(fixed)
         rankings["static analysis"] = ranked(fixed, only_reached=True)
         for label, name, seeds in BASELINES:

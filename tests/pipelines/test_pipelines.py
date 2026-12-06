@@ -4,6 +4,7 @@ import unittest
 from tsel import types as t
 from tsel.modules.catalog.sync import Sync
 from tsel.modules.features.input_transform import NoTransform
+from tsel.ports.store import StoreError
 from tsel.pipelines.add_tests import add_tests
 from tsel.pipelines.import_history import import_history
 from tsel.pipelines.replay import replay
@@ -117,6 +118,43 @@ class DefaultModelTest(unittest.TestCase):
         rnd = select(self.tools, "c1", "c2", budget_s=10)
         self.assertEqual(rnd.model_version, self.tools.store.state().current_model)
         self.assertEqual(rnd.risks, {A: 1.0, B: 0.5})
+
+
+class LlmModeTest(unittest.TestCase):
+    """One workspace is either with or without the language model."""
+
+    def used_with_tagger(self):
+        tools = make_tools()
+        select(tools, "c0", "c1", budget_s=10)
+        rnd = tools.store.get_round("c1")
+        rnd.modules["Tagger"] = "fake@1"
+        tools.store.put_round(rnd)
+        return tools
+
+    def test_rounds_of_the_other_mode_stop_select_and_train(self):
+        tools = self.used_with_tagger()
+        with self.assertRaisesRegex(StoreError, r"\[llm\] enabled is false"):
+            select(tools, "c1", "c2", budget_s=10)
+        update(tools, "c1", results((A, "failed")), training=False)
+        with self.assertRaisesRegex(StoreError, "new workspace"):
+            train(tools)
+
+    def test_the_same_mode_goes_on(self):
+        tools = make_tools()
+        select(tools, "c0", "c1", budget_s=10)
+        select(tools, "c1", "c2", budget_s=10)
+        update(tools, "c1", results((A, "failed")))
+
+    def test_a_model_with_tag_columns_is_not_used_without_the_llm(self):
+        tools = make_tools()
+        tools.llm_on = False
+        update(tools, "c1", results((A, "failed")))
+        version = tools.store.state().current_model
+        tools.store.put_model(b"0.7", t.ModelMeta("fake", "1", features=["changed", "relevance"]))
+        tools.store.set_state(t.State(None, tools.store.latest()))
+        with self.assertRaisesRegex(StoreError, "reads tag columns"):
+            select(tools, "c1", "c2", budget_s=10)
+        self.assertIsNotNone(version)
 
 
 class SelectTest(unittest.TestCase):

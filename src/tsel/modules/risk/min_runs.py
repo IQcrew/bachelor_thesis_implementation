@@ -7,7 +7,7 @@ history feature provider); min_failures still holds then.
 from collections import Counter
 
 from ...types import TestId, TestRun
-from ..features.history import usable
+from ...runs import usable
 
 
 class MinRuns:

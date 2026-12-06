@@ -3,7 +3,7 @@ import dataclasses
 
 from ..ports.snapshot import SnapshotRun
 from ..types import ModelMeta
-from .common import training_rounds
+from .inputs import check_llm_mode, training_rounds
 from .simulated import add_simulated
 from .tools import Tools
 
@@ -15,8 +15,9 @@ def train(tools: Tools) -> str | None:
 
 
 def train_step(tools: Tools, run: SnapshotRun) -> str | None:
-    data = tools.training_set.build(training_rounds(tools.input_transform, tools.store.rounds()),
-                                    tools.store.runs())
+    rounds = tools.store.rounds()
+    check_llm_mode(tools, rounds)
+    data = tools.training_set.build(training_rounds(tools.input_transform, rounds), tools.store.runs())
     if not data.labels:
         return None
     if tools.simulated:

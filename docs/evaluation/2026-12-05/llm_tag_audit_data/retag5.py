@@ -22,8 +22,8 @@ from tsel.assembly import build_tools                                           
 from tsel.config import load_config                                              # noqa: E402
 from tsel.modules.llm import llm_tagger as lt                                    # noqa: E402
 from tsel.modules.llm.local_llama import LocalLlama                              # noqa: E402
-from tsel.pipelines.common import analyse, impact_notes                          # noqa: E402
-from tsel.pipelines.samples import _Silent                                       # noqa: E402
+from tsel.pipelines.analysis import analyse, impact_notes                          # noqa: E402
+from tsel.ports.snapshot import NoSnapshots as _Silent                                       # noqa: E402
 from tsel.types import Tag, TagSet                                               # noqa: E402
 
 VERIFY = """A code change in a C project was labelled with the tags below. Check each of them: keep it only

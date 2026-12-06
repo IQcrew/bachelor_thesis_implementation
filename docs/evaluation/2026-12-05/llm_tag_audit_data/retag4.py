@@ -26,8 +26,8 @@ from tsel.modules.code.c_raw.lexer import lex                                   
 from tsel.modules.code.patch import _tokens, changed_lines                               # noqa: E402
 from tsel.modules.llm import llm_tagger as lt                                     # noqa: E402
 from tsel.modules.llm.local_llama import LocalLlama, MAX_TOKENS, THINKING         # noqa: E402
-from tsel.pipelines.common import analyse, impact_notes                           # noqa: E402
-from tsel.pipelines.samples import _Silent                                        # noqa: E402
+from tsel.pipelines.analysis import analyse, impact_notes                           # noqa: E402
+from tsel.ports.snapshot import NoSnapshots as _Silent                                        # noqa: E402
 from tsel.types import TagSet                                                     # noqa: E402
 
 TEMPERATURE = 0.4

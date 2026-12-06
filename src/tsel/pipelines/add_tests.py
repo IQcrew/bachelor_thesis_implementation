@@ -1,6 +1,6 @@
 """C: bring the test catalog in line with the tests of a commit."""
 from ..types import CatalogChange
-from .common import facts_at, keep_file_list
+from .analysis import facts_at, keep_file_list
 from .tools import Tools
 
 

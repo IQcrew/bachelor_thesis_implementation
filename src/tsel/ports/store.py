@@ -89,3 +89,7 @@ class StateStore(Module, Protocol):
     def state(self) -> State: ...
 
     def set_state(self, state: State) -> None: ...
+
+
+class Store(CatalogStore, RunStore, RoundStore, ModelStore, CacheStore, StateStore, Protocol):
+    """All six, as one adapter implements them (what a pipeline works with)."""

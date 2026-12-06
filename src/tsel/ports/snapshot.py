@@ -27,6 +27,16 @@ class SnapshotRun(ABC):
     def __exit__(self, kind, error, trace) -> None: ...
 
 
+class NoSnapshots(SnapshotRun):
+    """Keeps nothing: the run of a pipeline that has no snapshots."""
+
+    def step(self, name: str, value: Value) -> Value:
+        return value
+
+    def __exit__(self, kind, error, trace) -> None:
+        pass
+
+
 class RunSnapshots(Module, Protocol):
     """Keep what each step of the latest runs produced, for a person to read. The tool never reads
     it back."""

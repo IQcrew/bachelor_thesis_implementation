@@ -11,8 +11,8 @@ register_block_forms = ["cast"]          # macros giving registers: cast ((T *)A
 [modules]                                # implementation per interface
 vcs = "git_cli"                          # reads commits, diffs and files
 analyzer = "c_raw"                       # static analysis of the code and tests
-tagger = "llm_tagger"                    # llm_tagger; the model it asks: llm (default local_llama), see [llm]
-features = ["history", "static_graph", "relevance", "change_scope"]   # input groups; remove one to switch it off
+tagger = "llm_tagger"                    # llm_tagger; the model it asks: llm (default local_llama), see [llm]; switch it off with [llm] enabled
+features = ["history", "static_graph", "relevance", "change_scope"]   # input groups; remove one to switch it off ("relevance" is dropped if [llm] enabled = false)
 input_transform = "commit_log_zscore"    # Google pre-processing of the graph inputs; "none" = off
 risk = "xgboost"                         # risk model
 cold_start = "fixed_score"               # risk score of tests without history
@@ -38,7 +38,7 @@ days = [7, 28]                           # activity: number of runs in the last 
 
 [risk]
 base_model = ""                          # shared base model to continue from; empty = from scratch
-default_model = "builtin"                # scores all tests until there is an own model and min_failures failures: builtin | a .bin file | "" = off
+default_model = "builtin"                # scores all tests until there is an own model and min_failures failures: builtin | a .bin file | "" = off (builtin is off if [llm] enabled = false)
 min_runs = 1                             # a test with fewer history runs has no history and skips the model
 min_failures = 10                        # failures needed before the own model replaces the default model
 simulated = ""                           # file of simulated failing changes to train with; empty = none
@@ -56,7 +56,9 @@ cap_share = 0                            # average mode: one change takes at mos
 gate_risk = 0.8                          # second line of defence: tests with risk >= this run even if the change is flagged "no functional change"; above 1 = never
 overhead_s = 0.5                         # added to a test's duration in the efficiency score only (start, setup, results); 0 = none
 
-[llm]                                    # optional: the local model server (tsel llm start)
+[llm]                                    # optional: the language model (tags) and its local server (tsel llm start)
+enabled = true                           # false = no model, no tags, no server, faster; the model and the fixed score use no tag columns.
+                                         # Choose before the first add-tests; a workspace cannot switch (use a new one)
 url = "http://127.0.0.1:8080"            # any OpenAI-compatible server; Ollama: "http://127.0.0.1:11434"
 model = ""                               # model name, needed by Ollama only
 timeout_s = 600                          # longest wait for one answer

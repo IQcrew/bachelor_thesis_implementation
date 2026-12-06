@@ -10,19 +10,12 @@ import json
 import random
 from dataclasses import dataclass
 
-from ..ports.snapshot import SnapshotRun
+from ..ports.snapshot import NoSnapshots
 from ..serialize import from_dict, to_dict
 from ..types import FeatureTable, Round, SimulatedChange, TrainingSet
-from .common import analyse, build_inputs, training_rounds
+from .analysis import analyse
+from .inputs import build_inputs, training_rounds
 from .tools import Simulated, Tools
-
-
-class _Silent(SnapshotRun):
-    def step(self, name, value):
-        return value
-
-    def __exit__(self, kind, error, trace):
-        pass
 
 
 def pick_simulated(pool: list[SimulatedChange], train_commits: set, n_real: int, share: float,
@@ -73,8 +66,8 @@ def _round(tools: Tools, change: SimulatedChange, date) -> Round:
     if kept is not None:
         table = from_dict(FeatureTable, json.loads(kept))
     else:
-        analysis = analyse(tools, change.parent, change.sha, _Silent())
+        analysis = analyse(tools, change.parent, change.sha, NoSnapshots())
         analysis.head = dataclasses.replace(analysis.head, date=date)
-        table = build_inputs(tools, analysis, _Silent()).table
+        table = build_inputs(tools, analysis, NoSnapshots()).table
         tools.store.put(key, json.dumps(to_dict(table)).encode("utf-8"))
     return Round(change.sha, date, features=table)

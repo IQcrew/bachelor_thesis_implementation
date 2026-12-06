@@ -3,7 +3,7 @@ import unittest
 
 from tsel import types as t
 from tsel.modules.campaign.threshold_budget import ThresholdBudget, average_share_threshold
-from tsel.pipelines.common import MIN_HISTORY, average_campaign, gate_campaign, gated_risks
+from tsel.pipelines.decide import MIN_HISTORY, average_campaign, gate_campaign, gated_risks
 
 SETTINGS = t.CampaignSettings(theta_lo=0.1, theta_hi=0.8)
 

@@ -7,7 +7,7 @@ failures, and whether the last one failed.
 from statistics import median
 
 from ...types import ChangeContext, FeatureTable, TestCase
-from .history import usable
+from ...runs import usable
 
 LEVELS = {"unit": 0.0, "driver": 1.0, "integration": 2.0, "system": 3.0}
 

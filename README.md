@@ -18,9 +18,9 @@ In all diagrams: blue = stored data; thick arrow = write; dotted arrow = read; t
 
 | Score | What it is |
 |---|---|
-| relevance (language model + arithmetic), 0-1 | how much the tags of the change and of a test overlap. A model input, not a failure probability |
+| relevance (language model + arithmetic), 0-1 | how much the tags of the change and of a test overlap. A model input, not a failure probability. Absent [without the language model](#without-the-language-model) |
 | risk `r(t)`, 0-1 | estimated probability that test `t` fails on this change. `theta_lo`, `theta_hi` apply to it |
-| fixed score, 0-1 | hand-set score from static analysis and relevance. Stands in for the risk where no model can be used. Not a probability |
+| fixed score, 0-1 | hand-set score from static analysis and relevance (static analysis alone without the language model). Stands in for the risk where no model can be used. Not a probability |
 | efficiency (campaign builder) | by default `r / (d + o)`: risk per second. `d` = test duration, `o` = `overhead_s` (default 0.5 s: start, setup, result handling) |
 
 The overhead is used in the score only. Budgets and reported times are real durations.
@@ -61,9 +61,50 @@ flowchart TD
 | In rounds and campaigns | `model_version` is `"default"` |
 | Retrain | `python tools/default_model_study.py --project NAME WS HISTORY [--project ...] --out DIR --save-default FILE` |
 
+## Without the language model
+
+`[llm] enabled = false` runs the whole tool without the language model: no server, no tags, faster. It works for the fixed score and for the trained model alike. `true` is the default.
+
+```mermaid
+flowchart TD
+  SW{"[llm] enabled"}
+  SW -- true --> TG["Tagger: tags of tests and changes<br/>needs the model server"]
+  TG --> REL["relevance group<br/>4 columns"]
+  TG --> FLAG["'no functional change' flag"]
+  SW -- false --> NOTAG["no tagger, no server,<br/>no tag columns"]
+  NOTAG --> STAT["static_graph, history,<br/>change_scope, fixed_score"]
+  REL --> MODEL["Inputs per test"]
+  FLAG --> MODEL
+  STAT --> MODEL
+  MODEL --> FS["Fixed score<br/>static part only if off"]
+  MODEL --> XGB["Own model<br/>trained on the columns present"]
+  CACHE[("LLM answers<br/>cache/")] <-.-> TG
+  CAT[("Catalog: tags<br/>catalog/")] -.-> TG
+  XGB ==>|column names recorded| MODELS[("Models<br/>models/")]
+  MODEL ==>|inputs and used modules| ROUNDS[("Rounds<br/>rounds/")]
+  ROUNDS -. mode of every round checked .-> SW
+  classDef store fill:#d0ebff,stroke:#1971c2,color:#000
+  class CACHE,CAT,MODELS,ROUNDS store
+```
+
+| Part | With `enabled = false` |
+|---|---|
+| Server | never asked; `tsel llm start` is not needed |
+| `add-tests`, `update` | tests get no tags; a person can still edit tags, they are not used |
+| Inputs | `relevance` group (columns 22-25) and `change_labels` are left out: 23 columns; the rest of `[modules] features` stays |
+| Fixed score | the static part alone: `1 / distance_min`, 0 if not reached |
+| "No functional change" | decided by the changed entities only; no flag from the model |
+| Default model | `builtin` is off, it reads tag columns. The fixed score scores all tests until the own model and `min_failures`. A `default_model` file that reads tag columns is an error |
+| Own model | trained on the columns present; its column names are stored with it |
+| `evaluate` | same switch |
+
+**One mode per workspace.** Rounds record whether a tagger was used. `select`, `update` (with training) and `train` stop with an error if a stored round, or the current model, is of the other mode. To switch, use a new workspace (`tsel init`) and import the history again. Models of both modes never mix.
+
+Why it can be used: [llm_ablation.md](docs/evaluation/2026-12-05/llm_ablation.md).
+
 ## Model inputs
 
-One row per (change, test) pair, **27 columns** (`src/tsel/modules/features/`). A missing value stays missing; XGBoost handles it. No column names a test, file or tag, so the tag set can be edited at any time. A group is switched off by removing it from `[modules] features`.
+One row per (change, test) pair, **27 columns** (`src/tsel/modules/features/`). A missing value stays missing; XGBoost handles it. No column names a test, file or tag, so the tag set can be edited at any time. A group is switched off by removing it from `[modules] features`; `[llm] enabled = false` drops the groups that need the language model (`relevance`, `change_labels`).
 
 | # | Column | Group | Meaning |
 |---:|---|---|---|
@@ -221,7 +262,7 @@ Every part will be replaced later (static analysis, language model, risk model, 
 
 ```mermaid
 flowchart TD
-  CLI["cli.py<br/>commands"] --> PIPE["pipelines/<br/>call modules in order"]
+  CLI["cli.py<br/>arguments and printing only"] --> PIPE["pipelines/<br/>call modules in order"]
   CFG[("workspace.toml")] -.-> ASM["assembly.py + registry.py<br/>pick implementations by name"]
   ASM --> PIPE
   PIPE --> PORTS["ports/<br/>interfaces"]
@@ -231,6 +272,29 @@ flowchart TD
   classDef store fill:#d0ebff,stroke:#1971c2,color:#000
   class CFG store
 ```
+
+Inside `pipelines/` the steps that several commands share are one function each:
+
+```mermaid
+flowchart TD
+  CLI["cli.py"] --> ASM["assembly.py<br/>build_tools, build_history,<br/>build_experiment"]
+  CLI --> CMD["select, update_after_merge, replay,<br/>add_tests, import_history, train, evaluate"]
+  CLI --> FILES["results.py: results and campaign files<br/>workspace.py: tsel init"]
+  CMD --> ANA["analysis.py<br/>analyse a change"]
+  CMD --> INP["inputs.py<br/>input rows, LLM mode check"]
+  CMD --> RSK["risks.py<br/>predict_risks (own, default or fixed score)"]
+  CMD --> DEC["decide.py<br/>decide_campaign: gate, within, average, budget"]
+  ANA --> TOOLS["tools.py<br/>Tools: modules behind their interfaces"]
+  INP --> TOOLS
+  RSK --> TOOLS
+  EV["evaluate.py runner"] --> EVS["evaluate_settings.py<br/>Setting, COMPARISONS"]
+  EV --> EVF["evaluate_folds.py<br/>split_commits, split_blocks, Data"]
+  EV --> SMP["samples.py, simulated.py, fractions.py"]
+  EV --> RSK
+  EV --> DEC
+```
+
+`select` and `evaluate` score the tests with the same `predict_risks` and choose the campaign with the same `decide_campaign`, so the two cannot drift apart.
 
 ## Modules and interfaces
 
@@ -307,7 +371,7 @@ That list is the same for every commit. Test cases are looked for in test files 
 
 ```mermaid
 flowchart TD
-  CH["1 Change (base, head)"] --> SA["2a Static analysis<br/>unchanged files from cache"] & LLM["2b Tags (LLM)"]
+  CH["1 Change (base, head)"] --> SA["2a Static analysis<br/>unchanged files from cache"] & LLM["2b Tags (LLM)<br/>skipped if [llm] enabled = false"]
   TR["Tests and their runs"] -- only older runs the tool did not choose --> HI["2c History"]
   SA --> IN["3 Inputs per test"]
   LLM --> IN
@@ -336,7 +400,7 @@ flowchart TD
 |---|---|---|
 | 1 | Diff of `base` to `head` (the two trees, not from the merge base) and the files of both | `VersionControl`, `FileLister` |
 | 2a | Facts of the files (unchanged files from the cache), graphs, changed entities | `SourceParser`, `CodeIndexer`, `ChangeLocator`, `FeatureProvider` |
-| 2b | Tags of the change; tests not in the catalog are tagged in memory | `Tagger`, `FeatureProvider` |
+| 2b | Tags of the change; tests not in the catalog are tagged in memory. Skipped without the language model | `Tagger`, `FeatureProvider` |
 | 2c | History inputs from runs older than the head commit | `RunStore`, `FeatureProvider` |
 | 3 | One row per test found at `head`; duration = `duration_stat` of its recorded runs, else `default_duration_s` | `InputBuilder`, `InputTransform`, `DurationProvider` |
 | 4 | Risks, see [Scores](#scores) | `HistoryGate`, `RiskModel`, `ColdStartScorer`, `RiskMerger` |
@@ -402,7 +466,7 @@ Walks the commits of main from the first to the last one in the history file: **
 flowchart TD
   CM["Commit (default: tip of main)"] --> P["1 Find test cases<br/>and what each uses"]
   P --> CMP["2 Compare with the catalog"]
-  CMP -- new or changed code --> TAG["Tag with the LLM"]
+  CMP -- new or changed code --> TAG["Tag with the LLM<br/>(not if [llm] enabled = false)"]
   CMP -- tagged_by person --> KEEP["Keep tags"]
   CMP -- not found --> OFF["active: false"]
   TAG --> SAVE["3 Save entries"]
@@ -559,7 +623,7 @@ Unknown keys are errors. Template values, annotated: [workspace_template/workspa
 | `isr_patterns` | `*_IRQHandler` | interrupt handler names |
 | `register_block_forms` | `["cast"]` | `cast` = `((T *)ADDR)`, `address` = `(&object)` |
 | `[modules] features` | 4 groups | input groups |
-| `tagger` | `llm_tagger` | `none` = no language model |
+| `tagger` | `llm_tagger` | `none` = no tags, tag columns stay missing; to switch the model off use `[llm] enabled` |
 | `input_transform` | `commit_log_zscore` | or `none` |
 | `risk` | `xgboost` | or `logreg` |
 | `files` (optional) | `globs` | or `json` with `[project] file_list` |
@@ -571,6 +635,7 @@ Unknown keys are errors. Template values, annotated: [workspace_template/workspa
 | `min_failures` | 10 | failures needed before the own model is used |
 | `base_model` | `""` | model to continue from |
 | `simulated`, `simulated_share`, `simulated_weight` | `""`, 0.25, 0.5 | simulated training changes |
+| `[llm] enabled` | `true` | `false` = no language model at all, see [Without the language model](#without-the-language-model) |
 | `[llm] url`, `model`, `timeout_s` | `http://127.0.0.1:8080`, `""`, 600 | model server; `model` only for Ollama |
 | `[relevance] formula` | `cosine` | or `coverage` |
 | `[snapshots] keep`, `path` | 100, `intermediates` | 0 = off |
@@ -651,7 +716,7 @@ tsel train     --ws <dir>
 tsel replay    --ws <dir> --history <file> [--budget <s>] [--warmup N] [--train-every N]
 tsel evaluate  --ws <dir> --history <file> [--simulated <file>] [--test-share 0.2] [--blocks 1]
                [--budget 20] [--budgets 5,10,20,50] [--out <dir>]
-tsel llm       start|stop|status [--port N] [--cpu] [--foreground] [--dry-run]
+tsel llm       start|stop|status [--port N] [--cpu] [--foreground] [--dry-run]   (not needed if [llm] enabled = false)
 ```
 
 `select` prints the campaign and writes it as JSON. The tool does not run tests. Not built: `tags` (draft a tag set), `base` (train a shared base model).
@@ -670,7 +735,7 @@ scripts\setup.cmd
 
 - Everything is installed inside the repository (`.venv\`, `llm\`, and `.python\`, `.tools\` if Python had to be fetched; none in git). No admin rights. llama.cpp and model versions and SHA-256 sums are fixed in `scripts/setup.py`.
 - Model: Qwen3.5 4B, Apache 2.0, 2.7 GB. With `nvidia-smi` present the CUDA build runs it on the GPU (about 3.5 GB of GPU memory), otherwise CPU.
-- One server (port 8080) is shared by all runs; never start a second one.
+- One server (port 8080) is shared by all runs; never start a second one. Not needed with `[llm] enabled = false`.
 - `import xgboost` hides scikit-learn during the import, which makes it much faster.
 
 ### Linux
@@ -686,12 +751,14 @@ Upgrades that should not touch the pipelines: another `LlmClient` (Claude, Gemin
 ├── tsel.cmd              runs the tool without activating .venv
 ├── workspace_template/   copied by tsel init
 ├── src/tsel/
-│   ├── cli.py  llm_server.py  config.py  registry.py  assembly.py  types.py
+│   ├── cli.py  llm_server.py  config.py  registry.py  assembly.py  types.py  workspace.py  runs.py
 │   ├── ports/            interfaces
 │   ├── modules/          vcs, files, code, llm, store, history, catalog, features,
 │   │                     risk, campaign, evaluation, snapshot
 │   ├── models/           the default model
-│   └── pipelines/        select, update_after_merge, replay, add_tests, import_history, train, evaluate
+│   └── pipelines/        commands: select, update_after_merge, replay, add_tests, import_history, train, evaluate
+│                         steps: analysis, inputs, risks, decide, results, tools
+│                         evaluate: evaluate (runner), evaluate_settings, evaluate_folds, samples, simulated, fractions
 ├── tests/                contract/, pipelines/, per-module folders, fixtures/
 ├── tools/                studies: campaign_study, learning_curve, default_model_study,
 │                         feature_importance, ablation_llm + ablation_report

@@ -11,7 +11,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ...ports.snapshot import SnapshotError, SnapshotRun
+from ...ports.snapshot import NoSnapshots, SnapshotError, SnapshotRun
 from ...serialize import to_dict
 from ...times import format_time
 
@@ -36,7 +36,7 @@ class JsonFolder:
     def start(self, command: str, info: dict | None = None):
         _check_name(command)
         if not self.keep:
-            return _Off()
+            return NoSnapshots()
         try:
             folder, started = self._new_folder(command)
             run = _Run(folder, command, _plain(info or {}), started)
@@ -109,16 +109,6 @@ class _Run(SnapshotRun):
 
     def _save(self) -> None:
         _write(self.folder / "run.json", self.meta)
-
-
-class _Off(SnapshotRun):
-    """keep = 0."""
-
-    def step(self, name, value):
-        return value
-
-    def __exit__(self, kind, error, trace):
-        pass
 
 
 def _numbers(value) -> bool:

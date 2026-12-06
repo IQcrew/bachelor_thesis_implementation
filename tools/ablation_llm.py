@@ -24,7 +24,9 @@ from statistics import median
 
 HERE = Path(sys.argv[1]).resolve()
 sys.path.insert(0, str(HERE))
-from common import SPLITS, ev, load  # noqa: E402
+from common import SPLITS, load  # noqa: E402
+from tsel.pipelines import evaluate as ev, evaluate_folds as folds, evaluate_settings as sett  # noqa: E402
+from tsel.pipelines.samples import older  # noqa: E402
 from tsel.assembly import build_experiment  # noqa: E402
 from tsel.config import load_config  # noqa: E402
 from tsel.modules.features.relevance import Relevance  # noqa: E402
@@ -88,7 +90,7 @@ for c in commits:
     for r in records[c.sha].runs:
         outcomes[r.test] = outcomes.get(r.test, False) or r.outcome == "failed"
     failed.append(outcomes)
-new = dict(zip((c.sha for c in commits), ev.new_failures(failed)))
+new = dict(zip((c.sha for c in commits), folds.new_failures(failed)))
 
 parts = {"rolling": splits["rolling"], "single": splits["single"]}
 assert set(parts) == set(SPLITS)
@@ -121,31 +123,31 @@ for split, folds in parts.items():
                                train_failing=sum(any(r.outcome == "failed" for r in records[c.sha].runs) for c in a))
                           for a, b in folds]
     for variant in VARIANTS:
-        data = ev._Data.__new__(ev._Data)
+        data = folds.Data.__new__(folds.Data)
         data.runs, data.new, data.sim, data.folds = runs, new, {}, []
         for train, block in folds:
             training = [samples[variant][c.sha] for c in train]
-            data.folds.append(ev._Fold(training, [samples[variant][c.sha] for c in block], {}, median(
+            data.folds.append(folds.Fold(training, [samples[variant][c.sha] for c in block], {}, median(
                 sum(r.duration_s or 0.0 for r in s.outcomes) for s in training)))
-        shared = ev._Shared()
+        shared = ev.Shared()
         for model in MODELS:
             for fold in data.folds:
-                e = ev._Evaluation(exp_of(model), data, fold, shared, 20, lambda text: None)
+                e = ev.Evaluation(exp_of(model), data, fold, shared, 20, lambda text: None)
 
                 def add(method, metric, changes, repeats=1):
                     found = out["results"].setdefault((split, variant, model, method, metric), ([], repeats))
                     found[0].extend(cell(c) for c in changes)
 
                 for share in SHARES:
-                    add("model", f"budget {share}", e.tool(ev.Setting(), share))
+                    add("model", f"budget {share}", e.tool(sett.Setting(), share))
                     if model == "default":
-                        add("fixed", f"budget {share}", e.tool(ev.Setting(fixed_only=True), share))
+                        add("fixed", f"budget {share}", e.tool(sett.Setting(fixed_only=True), share))
                         if variant == "full":
                             for label, name, seeds in BASELINES:
                                 add(label, f"budget {share}", e.baseline(name, seeds, share), seeds)
 
-                # rankings, as ev._Evaluation.fractions does them
-                for method, setting in (("model", ev._TODAY), ("fixed", ev.Setting(fixed_only=True))):
+                # rankings, as ev.Evaluation.fractions does them
+                for method, setting in (("model", sett.TODAY), ("fixed", sett.Setting(fixed_only=True))):
                     if method == "fixed" and model != "default":
                         continue
                     trained = None if setting.fixed_only else e.model(setting)
@@ -158,7 +160,7 @@ for split, folds in parts.items():
                                       e.exp.min_failures if setting.min_failures is None else setting.min_failures)
                     taken = {}
                     for sample in fold.test:
-                        past = ev.older(runs, sample.context.head.date)
+                        past = older(runs, sample.context.head.date)
                         risks, durations = e._risks(setting, sample, past, trained, gate)
                         by_risk = sorted(risks, key=lambda x: (-risks[x], durations[x], x))
                         per_second = sorted(risks, key=lambda x: (-risks[x] / durations[x], durations[x], x))

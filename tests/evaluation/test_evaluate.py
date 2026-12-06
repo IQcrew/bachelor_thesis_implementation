@@ -3,7 +3,8 @@ import json
 import unittest
 
 from tsel import types as t
-from tsel.pipelines.evaluate import COMPARISONS, new_failures, split_blocks, split_commits
+from tsel.pipelines.evaluate_folds import new_failures, split_blocks, split_commits
+from tsel.pipelines.evaluate_settings import COMPARISONS
 from tsel.pipelines.fractions import by_count, by_time
 from tsel.pipelines.simulated import pick_simulated
 

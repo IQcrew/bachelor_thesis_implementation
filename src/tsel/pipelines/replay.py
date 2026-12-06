@@ -11,7 +11,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..ports.history import HistorySource
-from .common import parent_of
+from .analysis import parent_of
 from .select import select
 from .tools import Tools
 from .update_after_merge import update

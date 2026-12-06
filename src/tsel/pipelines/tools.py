@@ -11,6 +11,7 @@ from ..ports.features import DurationProvider, FeatureProvider, InputBuilder, In
 from ..ports.llm import Tagger
 from ..ports.risk import ColdStartScorer, HistoryGate, RiskMerger, RiskModel, TrainingSetBuilder
 from ..ports.snapshot import RunSnapshots
+from ..ports.store import Store
 from ..ports.vcs import VersionControl
 from ..types import CampaignSettings, ModelMeta, SimulatedChange
 
@@ -50,7 +51,7 @@ class Tools:
     change_gate: ChangeGate
     campaign: CampaignBuilder
     training_set: TrainingSetBuilder
-    store: object                               # the six store interfaces (ports/store.py)
+    store: Store                                # the six store interfaces (ports/store.py)
     snapshots: RunSnapshots
     updater: Callable[[dict[str, str]], CatalogUpdater]     # takes path -> content
     settings: CampaignSettings
@@ -60,6 +61,7 @@ class Tools:
     simulated: Simulated | None = None
     files: FileLister | None = None             # None = which files are tests is not known
     default_model: DefaultModel | None = None   # None = off: the fixed score while there is no model
+    llm_on: bool = True                         # [llm] enabled
 
     def module_versions(self) -> dict[str, str]:
         """Interface -> "name@version", as a round records them."""

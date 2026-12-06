@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import mock
 
 from tsel import registry
-from tsel.assembly import load_default_model
+from tsel.assembly import build_tools, load_default_model
 from tsel.config import ConfigError, load_config
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,6 +42,36 @@ class ConfigTest(unittest.TestCase):
         self.assertIsNone(load_default_model(self.load(TEMPLATE.replace(line, 'default_model = ""'))))
         with self.assertRaisesRegex(ConfigError, "default_model .*gone.bin cannot be read"):
             load_default_model(self.load(TEMPLATE.replace(line, 'default_model = "gone.bin"')))
+
+    def load_real(self, text=TEMPLATE):
+        """With a repo folder that exists, so that the modules can be built."""
+        subprocess.run(["git", "init", "-q", str(self.ws)], check=True)
+        return self.load(text.replace('repo = "CHANGE_ME"', 'repo = "."'))
+
+    def test_llm_on_by_default(self):
+        cfg = self.load_real()
+        self.assertTrue(cfg.llm_on)
+        tools = build_tools(cfg)
+        self.assertIsNotNone(tools.tagger)
+        self.assertIn("relevance", [f.name for f in tools.features])
+
+    def test_llm_off_has_no_tagger_no_tag_inputs_and_no_builtin_model(self):
+        cfg = self.load_real(TEMPLATE.replace('enabled = true', 'enabled = false'))
+        self.assertFalse(cfg.llm_on)
+        tools = build_tools(cfg)
+        self.assertIsNone(tools.tagger)
+        self.assertIsNone(tools.default_model)
+        self.assertEqual([f.name for f in tools.features], ["history", "static_graph", "change_scope"])
+
+    def test_llm_off_refuses_a_default_model_with_tag_columns(self):
+        cfg = self.load(TEMPLATE.replace('enabled = true', 'enabled = false'))
+        cfg.risk.default_model = str(ROOT / "src" / "tsel" / "models" / "default_c.bin")
+        with self.assertRaisesRegex(ConfigError, "tag columns"):
+            load_default_model(cfg)
+
+    def test_enabled_must_be_a_flag(self):
+        with self.assertRaises(ConfigError):
+            self.load(TEMPLATE.replace('enabled = true', 'enabled = "no"'))
 
     def test_relative_paths_are_relative_to_the_workspace(self):
         cfg = self.load(TEMPLATE.replace('repo = "CHANGE_ME"', 'repo = "../project"'))

@@ -1,6 +1,6 @@
 """Identity of an entity: the name and the parameter types; a static one also has its file.
 Parameter names and top-level const do not count, array parameters equal pointers."""
-from .declarations import PAIRS, _closing, _pointer_name, _split_commas
+from .tokens import PAIRS, closing, pointer_name, split_commas
 from .lexer import Token
 
 _TYPE_WORDS = {"void", "char", "short", "int", "long", "float", "double", "signed", "unsigned",
@@ -13,7 +13,7 @@ def parameter(tokens: list[Token]) -> tuple[str, str | None]:
     tokens = [t for t in tokens if t.text != "register"]
     if not tokens:
         return "", None
-    pointer = _pointer_name(tokens)
+    pointer = pointer_name(tokens)
     if pointer is not None:
         return _function_pointer(tokens, pointer), tokens[pointer].text
     opening = next((i for i, t in enumerate(tokens) if t.text == "("), None)
@@ -29,7 +29,7 @@ def parameter(tokens: list[Token]) -> tuple[str, str | None]:
             name = base.pop().text
     words = [t.text for t in base]
     if arrays:
-        end = _closing(arrays, 0)
+        end = closing(arrays, 0)
         inner = [t.text for t in arrays[(end or 0) + 1:]]
         if inner:
             return _join(words + ["(", "*", ")"] + inner), name
@@ -55,12 +55,12 @@ def _without_top_const(words: list[str], from_array: bool) -> list[str]:
 def _function_pointer(tokens: list[Token], name: int | None, opening: int | None = None) -> str:
     if name is not None:
         opening = max(i for i in range(name) if tokens[i].text == "(")
-    closing = _closing(tokens, opening) or len(tokens) - 1
-    stars = ["*" for t in tokens[opening:closing] if t.text == "*"]
-    after = tokens[closing + 1:]
+    close = closing(tokens, opening) or len(tokens) - 1
+    stars = ["*" for t in tokens[opening:close] if t.text == "*"]
+    after = tokens[close + 1:]
     if after and after[0].text == "(":
-        end = _closing(after, 0) or len(after) - 1
-        inner = ",".join(parameter(p)[0] for p in _split_commas(after[1:end]))
+        end = closing(after, 0) or len(after) - 1
+        inner = ",".join(parameter(p)[0] for p in split_commas(after[1:end]))
         after_text = ["(", inner or "void", ")"] + [t.text for t in after[end + 1:]]
     else:
         after_text = [t.text for t in after]

@@ -4,13 +4,10 @@ Each measure is taken per changed entity and test, then summarised as minimum, m
 over the changed entities that reach the test. static_path says whether any of them does. Without
 an index every value is missing; without a path all but static_path are.
 """
-from statistics import median
-
 from ...types import ChangeContext, CodeIndex, Entity, FeatureTable, TestCase, TestId
 from ..code.impact import impact, walk
+from .graph_columns import MEASURES, SUMMARIES
 
-MEASURES = ("distance", "tree_size", "max_outdegree", "paths", "interface_paths")
-SUMMARIES = (("min", min), ("median", median), ("max", max))
 MAX_PATHS = 10 ** 15        # path counts grow exponentially; beyond this they say nothing more
 
 

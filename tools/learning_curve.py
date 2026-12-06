@@ -20,7 +20,7 @@ import numpy as np
 from tsel import registry
 from tsel.assembly import build_experiment
 from tsel.config import load_config
-from tsel.pipelines import evaluate as ev
+from tsel.pipelines import evaluate as ev, evaluate_folds as folds, evaluate_settings as sett
 from tsel.types import FeatureTable
 
 FRACTIONS = (0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0)
@@ -41,10 +41,10 @@ def main() -> None:
     config = load_config(args.ws)
     exp = build_experiment(config)
     history = registry.build("history", config, path=args.history)
-    data = ev._Data(exp, history, [], args.test_share, 1, progress)
+    data = folds.Data(exp, history, [], args.test_share, 1, progress)
     fold = data.folds[0]
-    run = ev._Evaluation(exp, data, fold, ev._Shared(), 20, progress)
-    setting = ev.Setting()
+    run = ev.Evaluation(exp, data, fold, ev.Shared(), 20, progress)
+    setting = sett.Setting()
     transform = run._transform(setting)
 
     # held-out tables, transformed once

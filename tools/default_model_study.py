@@ -27,7 +27,7 @@ import numpy as np
 from tsel import registry
 from tsel.assembly import build_experiment
 from tsel.config import load_config
-from tsel.pipelines import evaluate as ev
+from tsel.pipelines import evaluate as ev, evaluate_folds as folds, evaluate_settings as sett
 from tsel.types import FeatureTable, TrainingSet
 
 HISTORY_PREFIXES = ("failure_rate_last_", "runs_last_", "commits_since_failure")
@@ -79,10 +79,10 @@ class Project:
         config = load_config(Path(ws))
         self.exp = build_experiment(config)
         hist = registry.build("history", config, path=Path(history))
-        data = ev._Data(self.exp, hist, [], test_share, 1, progress)
+        data = folds.Data(self.exp, hist, [], test_share, 1, progress)
         self.fold = data.folds[0]
-        self.run = ev._Evaluation(self.exp, data, self.fold, ev._Shared(), 20, progress)
-        self.setting = ev.Setting()
+        self.run = ev.Evaluation(self.exp, data, self.fold, ev.Shared(), 20, progress)
+        self.setting = sett.Setting()
         self.transform = self.run._transform(self.setting)
         self.held = []
         for sample in self.fold.test:

@@ -12,8 +12,8 @@ from tsel.assembly import build_tools                                # noqa: E40
 from tsel.config import load_config                                  # noqa: E402
 from tsel.modules.llm.llm_tagger import LlmTagger, _tag_list        # noqa: E402
 from tsel.modules.llm.local_llama import LocalLlama                  # noqa: E402
-from tsel.pipelines.common import analyse                            # noqa: E402
-from tsel.pipelines.samples import _Silent                           # noqa: E402
+from tsel.pipelines.analysis import analyse                            # noqa: E402
+from tsel.ports.snapshot import NoSnapshots as _Silent                           # noqa: E402
 
 PROMPT = """You label a code change in a C project with tags.
 A tag names a feature of the project. Choose the tags of the functionality whose behaviour the

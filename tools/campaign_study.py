@@ -20,13 +20,13 @@ from pathlib import Path
 from tsel import registry
 from tsel.assembly import build_experiment
 from tsel.config import load_config
-from tsel.pipelines import evaluate as ev
+from tsel.pipelines import evaluate as ev, evaluate_folds as folds, evaluate_settings as sett
 from tsel.types import MethodResult
 
-BASE = ev._PROPOSED                 # the final model of docs/evaluation/misses.md
+BASE = sett.PROPOSED                 # the final model of docs/evaluation/misses.md
 
 
-class _Recording(ev._Evaluation):
+class _Recording(ev.Evaluation):
     sink = None
 
     def _risks(self, setting, sample, past, trained, gate, recorded_all=True):
@@ -54,20 +54,20 @@ def main() -> None:
     shares = tuple(int(s) for s in args.shares.split(","))
     progress = lambda text: print(text, file=sys.stderr)
     wanted = lambda label: args.rows is None or label.startswith(tuple(args.rows))
-    unknown = [r for r in args.rows or () if not any(l.startswith(r) for l, _ in ev.COMPARISONS["campaign_score"])]
+    unknown = [r for r in args.rows or () if not any(l.startswith(r) for l, _ in sett.COMPARISONS["campaign_score"])]
     if unknown:
         p.error(f"--rows: no campaign_score row starts with {unknown}")
     config = load_config(args.ws)
     exp = build_experiment(config)
     history = registry.build("history", config, path=args.history)
     simulated = registry.build("simulated", config, path=args.simulated).changes()
-    data = ev._Data(exp, history, simulated, args.test_share, args.blocks, progress)
-    shared = ev._Shared()
+    data = folds.Data(exp, history, simulated, args.test_share, args.blocks, progress)
+    shared = ev.Shared()
     results, dump = {}, []
     for number, fold in enumerate(data.folds):
         ev_ = _Recording(exp, data, fold, shared, 20, progress)
         for share in shares:
-            for label, setting in ev.COMPARISONS["campaign_score"]:
+            for label, setting in sett.COMPARISONS["campaign_score"]:
                 if not (wanted(label) or label.startswith("linear (")):
                     continue
                 setting = dataclasses.replace(BASE, theta_hi=setting.theta_hi, campaign=setting.campaign)

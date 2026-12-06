@@ -9,8 +9,8 @@ sys.path.insert(0, str(HERE))
 from views import changed_functions, view_before_after, view_diff   # noqa: E402
 from tsel.assembly import build_tools                                # noqa: E402
 from tsel.config import load_config                                  # noqa: E402
-from tsel.pipelines.common import analyse                            # noqa: E402
-from tsel.pipelines.samples import _Silent                           # noqa: E402
+from tsel.pipelines.analysis import analyse                            # noqa: E402
+from tsel.ports.snapshot import NoSnapshots as _Silent                           # noqa: E402
 
 OUT = HERE.parent / "blind_rater"
 OUT.mkdir(exist_ok=True)

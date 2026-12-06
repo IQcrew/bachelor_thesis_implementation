@@ -124,7 +124,7 @@ class SettingsTest(unittest.TestCase):
         server.response = reply('{"main": [], "no_functional_change": true}')
         config = self.load(TEMPLATE)
         config.llm.url = server.url
-        tagger = registry.build("tagger", config)
+        tagger = registry.build("tagger", config, llm=registry.build("llm", config))
         self.assertEqual((tagger.name, tagger.client.name), ("llm_tagger", "local_llama"))
         tagger.tag_change(t.Diff("x", "y", [t.FileDiff("a.c", "added", patch="+int a;")]), t.TagSet())
         self.assertEqual(len(server.requests), 1)
