@@ -262,6 +262,7 @@ class ChangeContext(Data):
     tag_groups: dict[str, str] = field(default_factory=dict)     # tag -> its group, where it has one
     change_labels: ChangeLabels | None = None                    # None = not asked
     tag_categories: dict[str, str] = field(default_factory=dict)  # tag -> its category, where it has one
+    past_tags: dict[str, ChangeTags] = field(default_factory=dict)  # commit -> the tags it had (co-occurrence relevance)
 
 
 @dataclass
@@ -296,6 +297,9 @@ class CampaignSettings(Data):
     window: int = 100               # average mode: how many earlier changes tune the threshold
     cap_share: float = 0.0          # average mode: one change takes at most this many times the target; 0 = no cap
     gate_risk: float = 0.8          # a change flagged "no functional change" still runs tests with risk >= this (above 1 = none)
+    explore_share: float = 0.0      # extra time for random tests the campaign did not choose, as a share of the budget; 0 = off
+    explore_seed: int = 1           # with the commit, fixes which tests are drawn
+    explore_max_weight: float = 20.0    # training weight of an explored run is 1 / pick probability, at most this
 
 
 @dataclass
@@ -310,6 +314,15 @@ class CampaignItem(Data):
 class Campaign(Data):
     items: list[CampaignItem] = field(default_factory=list)   # in run order
     budget_s: float = 0.0
+
+
+@dataclass
+class Exploration(Data):
+    """The random extra tests of a round: drawn from the tests the campaign did not choose, each with
+    the same probability. A run of such a test weighs 1 / probability in training."""
+    probability: float
+    seed: int
+    items: list[CampaignItem] = field(default_factory=list)   # the drawn tests (efficiency 0)
 
 
 @dataclass
@@ -328,6 +341,7 @@ class Round(Data):
     theta_hi: float | None = None
     modules: dict[str, str] = field(default_factory=dict)    # interface -> "name@version"
     recall: bool = False                    # recall mode: the campaign did not decide what ran
+    exploration: Exploration | None = None  # random extra tests; None = none were drawn
 
 
 @dataclass

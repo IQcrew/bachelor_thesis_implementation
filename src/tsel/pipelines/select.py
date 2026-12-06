@@ -8,6 +8,7 @@ from ..ports.store import StoreError
 from ..types import Round, TestId
 from .analysis import analyse
 from .decide import decide_campaign, gated_risks
+from .explore import draw, explore_seconds
 from .inputs import Inputs, build_inputs, check_llm_mode, uses_tags
 from .risks import ScoringModel, predict_risks
 from .tools import Tools
@@ -39,10 +40,15 @@ def select(tools: Tools, base: str, head: str, budget_s: float | None = None, re
         if not no_change and budget_s is None:
             run.step("average_threshold", tuned)
         run.step("campaign", campaign)
+        exploration = None
+        if tools.settings.explore_share > 0 and not recall and not no_change:
+            extra = explore_seconds(tools.settings, budget_s, sum(durations.get(t, 0.0) for t in risks))
+            exploration = run.step("exploration", draw(tools.settings, analysis.head.sha, risks, durations,
+                                                       campaign, extra))
         rnd = Round(analysis.head.sha, analysis.head.date, None if budget_s is None else float(budget_s), analysis.changed,
                     inputs.change_tags, inputs.table, risks, campaign, model_version,
                     tools.settings.theta_lo, tools.settings.theta_hi, tools.module_versions(),
-                    recall=recall)
+                    recall=recall, exploration=exploration)
         tools.store.put_round(run.step("round", rnd))
     return rnd
 

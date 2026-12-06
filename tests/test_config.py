@@ -55,6 +55,20 @@ class ConfigTest(unittest.TestCase):
         self.assertIsNotNone(tools.tagger)
         self.assertIn("relevance", [f.name for f in tools.features])
 
+    def test_the_relevance_formulas(self):
+        for formula in ("cosine", "coverage", "cooccurrence"):
+            text = TEMPLATE.replace('formula = "cooccurrence"', f'formula = "{formula}"')
+            self.assertEqual(self.load(text).relevance.formula, formula)
+        with self.assertRaisesRegex(ConfigError, "cosine, coverage or cooccurrence"):
+            self.load(TEMPLATE.replace('formula = "cooccurrence"', 'formula = "other"'))
+
+    def test_cooccurrence_needs_the_runs_and_is_left_out_without_the_llm(self):
+        text = TEMPLATE
+        tools = build_tools(self.load_real(text))
+        self.assertTrue(next(f for f in tools.features if f.name == "relevance").uses_runs)
+        off = build_tools(self.load_real(text.replace('enabled = true', 'enabled = false')))
+        self.assertNotIn("relevance", [f.name for f in off.features])
+
     def test_llm_off_has_no_tagger_no_tag_inputs_and_no_builtin_model(self):
         cfg = self.load_real(TEMPLATE.replace('enabled = true', 'enabled = false'))
         self.assertFalse(cfg.llm_on)

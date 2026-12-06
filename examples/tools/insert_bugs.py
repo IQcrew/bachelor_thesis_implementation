@@ -15,9 +15,7 @@ import argparse
 import json
 import os
 import random
-import re
 import shutil
-import subprocess
 import sys
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor

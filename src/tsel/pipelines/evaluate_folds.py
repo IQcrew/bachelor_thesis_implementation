@@ -76,6 +76,9 @@ class Data:
             date = main[at].date
             outcomes = [dataclasses.replace(r, date=date) for r in change.runs]
             self.sim[sha] = collect(exp, change.parent, sha, outcomes, shas[:at], date=date)
+        past = {sha: s.context.change_tags for sha, s in samples.items() if s.context.change_tags}
+        for s in [*samples.values(), *self.sim.values()]:       # co-occurrence relevance counts the tags of earlier changes
+            s.context = dataclasses.replace(s.context, past_tags=past)
         self.folds = []
         for (training, block), picked in zip(splits, picks):
             train = [samples[c.sha] for c in training]

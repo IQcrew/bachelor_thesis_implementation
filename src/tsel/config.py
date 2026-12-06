@@ -102,6 +102,9 @@ class CampaignConfig:
     gate_risk: float = 0.8              # second line of defence: tests with risk >= this run even when the change is flagged
                                         # "no functional change"; above 1 = never
     overhead_s: float = 0.5             # added to a test's duration in the efficiency score only (start, setup, results)
+    explore_share: float = 0.0          # optional exploration: extra time, as a share of the budget, for random tests the campaign did not choose; 0 = off
+    explore_seed: int = 1               # exploration: with the commit, fixes which tests are drawn
+    explore_max_weight: float = 20.0    # exploration: training weight of an explored run is 1 / pick probability, at most this
 
 
 @dataclass
@@ -116,7 +119,7 @@ class LlmSettings:
 @dataclass
 class RelevanceSettings:
     """The optional [relevance] section."""
-    formula: str = "cosine"     # tag overlap of a change and a test: cosine | coverage
+    formula: str = "cooccurrence" # tag overlap of a change and a test: cosine | coverage | cooccurrence
 
 
 @dataclass
@@ -184,8 +187,8 @@ def _check(config: Config) -> None:
         raise ValueError("[risk] needs 0 <= simulated_share < 1 and simulated_weight above 0")
     if not isinstance(config.llm.enabled, bool):
         raise ValueError("[llm] enabled must be true or false")
-    if config.relevance.formula not in ("cosine", "coverage"):
-        raise ValueError("[relevance] formula must be cosine or coverage")
+    if config.relevance.formula not in ("cosine", "coverage", "cooccurrence"):
+        raise ValueError("[relevance] formula must be cosine, coverage or cooccurrence")
     if config.snapshots.keep < 0:
         raise ValueError("[snapshots] keep must be 0 or more")
     c = config.campaign
@@ -197,6 +200,8 @@ def _check(config: Config) -> None:
         raise ValueError("[campaign] needs 0 < target_share <= 1, window >= 1 and cap_share >= 0")
     if not c.gate_risk > 0:
         raise ValueError("[campaign] gate_risk must be above 0 (above 1 = off)")
+    if not 0 <= c.explore_share <= 1 or not c.explore_max_weight >= 1 or type(c.explore_seed) is not int:
+        raise ValueError("[campaign] needs 0 <= explore_share <= 1, explore_max_weight >= 1 and a whole explore_seed")
     if not c.overhead_s >= 0:
         raise ValueError("[campaign] overhead_s must be 0 or more")
     if c.score not in ("linear", "duration_power", "risk_power", "hazard"):

@@ -65,7 +65,7 @@ def main(argv=None) -> int:
         print(f"setup: {error}", file=sys.stderr)
         return 1
     print("dry run: nothing was changed" if args.dry_run else
-          "done. Next: tsel.cmd llm start" if WINDOWS else "done.")
+          "done. Next: tsel.cmd llm start" if WINDOWS and not args.no_llm else "done.")
     return 0
 
 

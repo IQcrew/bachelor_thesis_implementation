@@ -21,7 +21,6 @@ from tsel import registry
 from tsel.assembly import build_experiment
 from tsel.config import load_config
 from tsel.pipelines import evaluate as ev, evaluate_folds as folds, evaluate_settings as sett
-from tsel.types import FeatureTable
 
 FRACTIONS = (0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0)
 

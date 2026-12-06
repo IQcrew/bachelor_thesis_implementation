@@ -12,6 +12,7 @@ PowerShell, run in the tool's folder. `$ws` = workspace folder, `$repo` = git re
 | the changes themselves (git) | the repository | inputs of every row |
 | tags (optional) | language model, `tags.yaml` | `relevance` inputs, the shipped default model, cold start. Off with `[llm] enabled = false` |
 | simulated failing changes | `[risk] simulated`, `evaluate --simulated` | extra training rows only |
+| function coverage (optional) | `coverage.json` beside `workspace.toml`, measured outside the tool: `{commit: {test id: 0 or 1}}` | the `executed` input group, if added to `[modules] features` ([README](README.md#opt-in-input-groups)) |
 
 Facts that decide everything below:
 
@@ -100,6 +101,7 @@ Rules for any change of model:
 - Changing the tag set or the model does not re-tag tests. To re-tag, delete `data\catalog\tests.yaml` and run `add-tests` (hand tags are lost).
 - Rounds keep the inputs of their time. After a new tagger, tag set or relevance formula the old rounds still hold the old `relevance`. Make a **new workspace** and run `replay` again, so that training sees consistent inputs.
 - Compare taggers on the same history, in two workspaces, and judge by failures caught in `evaluate`, not by how the tags look.
+- `[relevance] formula = "cooccurrence"` (the default) learns from the runs and the tags of earlier changes (kept in the rounds): no extra step, and no value from it until 30 failures under tagged changes exist (the `cosine` overlap stands in). It needs the language model and a history imported with its change tags (`replay` makes them). The shipped default model was trained with `cooccurrence`; keep that formula with it.
 
 ## 4. Train a model
 
@@ -157,7 +159,7 @@ How to read it:
 
 ## 6. Set the campaign
 
-A campaign is the list of tests to run. Two modes ([README, campaign rules](README.md#a-select-tests-for-a-change)):
+A campaign is the list of tests to run. Two modes ([README, Campaign builder](README.md#campaign-builder)):
 
 | Mode | Command | Use |
 |---|---|---|
@@ -179,6 +181,7 @@ Settings in `[campaign]`:
 
 - Risk against time: the default score is `risk / (duration + overhead_s)`. Other scores (`score`, `exponent` in `[campaign]`, see README) exist; on the examples, none beat the linear one by more than noise. Change this only with a measurement on your own data.
 - Smoke tests that must always run belong to the CI, not to this tool.
+- **Exploration slice** (`explore_share`, off by default): if only chosen tests run, the model never sees the tests it rates low. A small extra share of time (1 to 5 %) runs random unchosen tests; they train with weight `1 / pick probability`, so they stand for the tests that were not drawn. Use it when the tool's picks are the only runs you have. `tsel exploration` estimates recall from them.
 - Judge a setting in average mode by failing commits caught against achieved time share, not per change.
 
 ## 7. Use it day to day and retrain
@@ -201,7 +204,7 @@ After the merge:
 - Never run `update` twice with the same results.
 - Retrain from scratch when you change `input_transform`, `features`, `[risk]` or the history variant: `train`. When you change tags, tag set or relevance formula, see section 3 (new workspace and `replay`).
 - Re-evaluate after large changes of the project (new test framework, new components), and about every few months of new results. Compare the new model with the shipped default and the fixed score on the newest commits before relying on it.
-- The shipped default model is retrained with `tools/default_model_study.py` ([README, Default model](README.md#default-model)). Train it on projects of your own kind and keep the old file.
+- The shipped default model is retrained with `tools/default_model_study.py` ([README, Cold start and the default model](README.md#cold-start-and-the-default-model)). Train it on projects of your own kind and keep the old file.
 
 ## 8. Common mistakes
 

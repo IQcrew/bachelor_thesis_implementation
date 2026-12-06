@@ -7,7 +7,7 @@ ln(1 + tagged tests / tests with the tag). So a tag that most tests carry says l
 that names many tags does not give every test the full score. A change tag that no test carries
 cannot match and is left out. Missing if the tagger is off or the test has no tags.
 
-That is formula "cosine" ([relevance] formula), the default. Formula "coverage" asks how much of the
+That is formula "cosine" ([relevance] formula; the workspace default is "cooccurrence", see below). Formula "coverage" asks how much of the
 change's tags the test has:
   covered = Σ w(x) s_C(x) s_T(x) / Σ w(x) s_C(x) over the change's tags x that some test carries,
 where a test without x but with another tag of x's group counts s_T(x) = GROUP_MATCH. Then
@@ -20,6 +20,13 @@ all of them clearly above all but one. Groups of platform tags give no credit.
 The overlap uses the tags of the project (area, object, platform) as one set. The general aspects
 (category "general") are left out of it; they enter only through `aspect_risk`.
 
+Formula "cooccurrence" ([relevance] formula) learns from the history instead (see cooccurrence.py):
+the value is the mean of the 3 highest smoothed failure rates of the pairs (change tag, test tag),
+counted over the runs older than the change. It needs the tags the earlier changes had
+(ChangeContext.past_tags). Cold start: until the earlier runs hold MIN_FAILURES failures under tagged
+changes, the column holds the "cosine" overlap instead; a pair never seen has the global failure
+rate. A test without tags, or a change without tags, has no value, as in the other formulas.
+
 Columns (they do not name any tag, so the tag set can change at any time):
 relevance        the overlap, 0-1
 tag_change_count number of the change's tags (without the general aspects)
@@ -30,12 +37,14 @@ aspect_risk      per change, the same for every test: how many of RISK_ASPECTS t
 from collections import Counter
 from math import log, sqrt
 
+from ...runs import usable
 from ...types import ChangeContext, FeatureTable, TestCase
+from .cooccurrence import PairCounts
 
 SLIGHT = 0.5
 GENERAL = "general"
 NO_GROUP_CREDIT = ("general", "platform")      # tag categories whose group says nothing about closeness
-FORMULAS = ("cosine", "coverage")
+FORMULAS = ("cosine", "coverage", "cooccurrence")
 # "coverage"; chosen by hand, not fitted
 FLOOR, SPAN, FULL = 0.3, 0.55, 0.15            # they add up to 1
 GROUP_MATCH, GROUP_ONLY = 0.25, 0.15
@@ -53,6 +62,8 @@ class Relevance:
         self.formula = formula
         if formula != "cosine":
             self.version = f"{type(self).version}-{formula}"
+        self.uses_runs = formula == "cooccurrence"      # its values depend on the history of runs
+        self._counts = PairCounts()
 
     @classmethod
     def from_settings(cls, config):
@@ -65,12 +76,15 @@ class Relevance:
         risk = None if found is None else _aspect_risk(found.tags, found.slight)
         owns = [_strengths(test.tags, test.slight, general) for test in tests]
         weights = _weights(owns)
+        learned = self._learned(ctx, tests, general) if self.formula == "cooccurrence" else None
         groups = {tag: group for tag, group in ctx.tag_groups.items()
                   if ctx.tag_categories.get(tag) not in NO_GROUP_CREDIT}
         columns = ["relevance", "tag_change_count", "tag_test_count", "aspect_risk"]
         values = []
-        for own in owns:
-            if self.formula == "cosine":
+        for number, own in enumerate(owns):
+            if learned is not None and learned[number] is not None:
+                overlap = learned[number]
+            elif self.formula in ("cosine", "cooccurrence"):
                 overlap = _overlap(change, own, weights)
             else:
                 overlap = _coverage(change, own, weights, groups)
@@ -79,6 +93,19 @@ class Relevance:
             else:
                 values.append([overlap, float(len(change)), float(len(own)), risk])
         return FeatureTable(columns, [test.id for test in tests], values)
+
+
+    def _learned(self, ctx: ChangeContext, tests: list[TestCase], general: set[str]) -> list[float | None] | None:
+        """The co-occurrence value of each test; None where the overlap formula stands in (no tags, or not
+        enough failures in the earlier runs)."""
+        if ctx.change_tags is None:
+            return None
+        history = sorted((r for r in usable(ctx.runs) if r.date < ctx.head.date and r.commit != ctx.head.sha),
+                         key=lambda r: r.date)
+        self._counts.update(history, ctx.past_tags, general)
+        if not self._counts.informative:
+            return None
+        return self._counts.values(ctx.change_tags.tags, tests, general)
 
 
 def _strengths(tags: list[str], slight: list[str], general: set[str]) -> dict[str, float]:

@@ -8,6 +8,7 @@ from .assembly import build_experiment, build_history, build_simulated_changes, 
 from .config import load_config
 from .pipelines.add_tests import add_tests
 from .pipelines.evaluate import EvaluateOptions, evaluate
+from .pipelines.explore import estimate
 from .pipelines.import_history import import_history
 from .pipelines.replay import replay
 from .pipelines.results import load_results, write_campaign
@@ -62,6 +63,8 @@ def _parser() -> argparse.ArgumentParser:
     one.add_argument("--no-train", action="store_true")
 
     command("train", "fit the model on the stored runs")
+
+    command("exploration", "what the exploration slice found: failures of unchosen tests, estimated recall")
 
     one = command("replay", "predict and update over old commits")
     one.add_argument("--history", type=Path, required=True)
@@ -135,6 +138,8 @@ def _run(args, config) -> None:
     elif args.command == "select":
         rnd = select(tools, args.base, args.head, args.budget, args.recall)
         _print_campaign(rnd, args.out or config.workspace / "reports" / f"campaign-{rnd.commit[:12]}.json")
+    elif args.command == "exploration":
+        _print_estimate(estimate(tools.store.rounds(), tools.store.runs()))
     elif args.command == "update":
         results = load_results(tools, args.commit, args.results) if args.results else None
         done = update(tools, args.commit, results, training=not args.no_train)
@@ -159,4 +164,22 @@ def _print_campaign(rnd: Round, out: Path) -> None:
           f"model {rnd.model_version or 'none: fixed score only'}")
     for item in items:
         print(f"  risk {item.risk:.3f}  {item.duration_s:9.3f} s  {ascii(item.test)[1:-1]}")
+    if rnd.exploration is not None:
+        more = rnd.exploration.items
+        print(f"exploration: {len(more)} random tests, {sum(i.duration_s for i in more):.3f} s, "
+              f"pick probability {rnd.exploration.probability:.4f} (also run them)")
+        for item in more:
+            print(f"  explore  risk {item.risk:.3f}  {item.duration_s:9.3f} s  {ascii(item.test)[1:-1]}")
     print(f"written to {out}")
+
+
+def _print_estimate(found) -> None:
+    if not found.changes:
+        print("no change with exploration and results yet")
+        return
+    recall = "none (no failure)" if found.recall is None else f"{found.recall:.1%}"
+    print(f"{found.changes} changes with exploration, {found.explored} explored runs, "
+          f"{found.explored_failed} of them failed")
+    print(f"failures of chosen tests {found.chosen_failed}, estimated failures of unchosen tests "
+          f"{found.missed_estimate:.1f}")
+    print(f"estimated recall of the campaigns: {recall}")

@@ -76,6 +76,9 @@ def build_inputs(tools: Tools, analysis: Analysis, run: SnapshotRun) -> Inputs:
                             change_tags, older, commits, analysis.old_index,
                             {tag.name: tag.group for tag in tagset.tags if tag.group}, labels,
                             {tag.name: tag.category for tag in tagset.tags if tag.category})
+    if any(getattr(p, "uses_runs", False) for p in tools.features):     # co-occurrence relevance: tags of the earlier changes
+        context = dataclasses.replace(context, past_tags={
+            r.commit: r.change_tags for r in tools.store.rounds() if r.change_tags and r.date < head.date})
     groups = [run.step(f"features_{p.name}", p.compute(context, tests)) for p in tools.features]
     table = tools.input_builder.join(groups)
     scores = run.step("fixed_score", tools.cold_start.risk(table))

@@ -9,7 +9,6 @@ test that crashes or hangs counts as failed. Standard library only.
 """
 import argparse
 import concurrent.futures as futures
-import hashlib
 import json
 import os
 import re

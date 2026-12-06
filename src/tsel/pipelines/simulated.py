@@ -8,7 +8,6 @@ like those of a real change, as if it were made when that commit was: from the r
 import dataclasses
 import json
 import random
-from dataclasses import dataclass
 
 from ..ports.snapshot import NoSnapshots
 from ..serialize import from_dict, to_dict

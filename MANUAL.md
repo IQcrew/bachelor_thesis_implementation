@@ -2,7 +2,7 @@
 
 `tsel` takes a code change in a C project (two git commits) and lists the tests to run, most worthwhile first. **It does not run tests.** You (or CI) run them and give the results back. How it works inside: [README.md](README.md).
 
-All commands are PowerShell, run in the tool's folder (the one with `tsel.cmd`). Replace the paths in `$ws` and `$repo`.
+All commands are PowerShell, run in the tool's folder (the one with `tsel.cmd`). `.\tsel.cmd` and `scripts\setup.cmd` are batch files: no change of the script execution policy is needed. Replace the paths in `$ws` and `$repo`.
 
 ## Rules for an AI agent or script
 
@@ -192,7 +192,7 @@ In `tests.yaml`:
 | `--out <file>` | default `$ws\reports\campaign-<12 characters of head>.json` |
 | `--recall` | prediction only (all tests run anyway) |
 
-**New workspace or small test suite:** until 10 earlier `select` runs exist, average mode allows only 5 % of this change's suite time, which may select nothing. Use `--budget` then.
+**New workspace or small test suite:** until 10 earlier rounds exist (made by `select` or `replay`), average mode allows only 5 % of this change's suite time, which may select nothing. Use `--budget` then.
 
 Output:
 
@@ -240,6 +240,10 @@ Prints e.g. `3fa91c0d2e51: 12 runs recorded, model 0004`.
 ### 4.4 Full runs (important)
 
 Run all tests regularly (e.g. nightly on main) and record them with `update` and `"full_run": true`. Without them the failure history gets little new data and missed failures stay unseen.
+
+### 4.5 Exploration slice (optional)
+
+If only the tool's campaigns run, tests it never chooses never get a result. Set `explore_share` in `[campaign]` (0.01 to 0.05; default 0 = off) and `select` also prints random tests it did not choose (`explore` lines, and `exploration` in the campaign file). **Run them with the campaign** and record their results as usual with `update`. The model learns from them with extra weight, and `tsel exploration --ws <dir>` shows the estimated recall of your campaigns.
 
 ## 5. Learning from old results
 
@@ -316,7 +320,7 @@ Trains on older commits, measures on newer ones, writes `results.md` and `result
 }
 ```
 
-Entries also carry `schema_version`.
+Entries also carry `schema_version`. With `explore_share` above 0 the file also holds `exploration` (`probability`, `seed`, `tests`): the extra tests to run with the campaign ([4.5](#45-exploration-slice-optional)).
 
 | Field | Meaning |
 |---|---|
@@ -343,13 +347,14 @@ In `workspace.toml`. A wrong key or value stops the tool with a message naming i
 | `[campaign] theta_hi` | 0.8 | lower = more tests run regardless of budget |
 | `[campaign] overhead_s` | 0.5 | seconds per test for start and setup, used in ranking only; **set 0 if tests take milliseconds** |
 | `[campaign] gate_risk` | 0.8 | threshold for running tests although the change looks non-functional; above 1 = never |
+| `[campaign] explore_share` | 0 | extra time for random unchosen tests, as a share of the budget ([4.5](#45-exploration-slice-optional)); 0 = off |
 | `[campaign] default_duration_s` | 0 | duration of tests never run (0 = median of known) |
 | `[llm] enabled` | `true` | `false` = no language model at all, faster ([section 2](#without-the-model-faster)); fix before the first `add-tests` |
 | `[modules] tagger` | `llm_tagger` | leave it; `none` only drops the tags, use `[llm] enabled` instead |
-| `[modules] features` | `history`, `static_graph`, `relevance`, `change_scope` | switch an input group off |
+| `[modules] features` | `history`, `static_graph`, `relevance`, `change_scope` | switch an input group off, or add an opt-in one (`executed`, `change_labels`, `change_shape`, `test_side`, [README](README.md#opt-in-input-groups)); then run `train` |
 | `[risk] min_failures` | 10 | failures needed before your own model replaces the shipped one |
 | `[risk] default_model` | `builtin` | `""` = no shipped model |
-| `[relevance] formula` | `cosine` | `coverage` = share of the change's tags a test has |
+| `[relevance] formula` | `cooccurrence` | `cosine` = tag overlap of the change and the test; `coverage` = share of the change's tags a test has; the default `cooccurrence` = how often the change's tags went with failures of the test's tags in the earlier runs (cosine until 30 such failures; needs the language model; see README). Change it only in a new workspace |
 | `[llm] url`, `timeout_s` | port 8080, 600 | server elsewhere or slow |
 | `[snapshots] keep` | 100 | runs whose step files are kept; 0 = off |
 | `[store] path` | `data` | keep data elsewhere |
@@ -363,6 +368,7 @@ In `workspace.toml`. A wrong key or value stops the tool with a message naming i
 | `data\test_runs.jsonl` | every recorded result | no |
 | `data\rounds\`, `data\models\`, `data\state.json` | decisions, models, pointer | no |
 | `data\cache\` | analysis and model answers | may delete (next run slower) |
+| `coverage.json` | optional input of the `executed` group: `{commit: {test id: 0 or 1}}` | yes |
 | `reports\` | campaigns, evaluation | read |
 | `intermediates\<time>-<command>\` | one JSON file per processing step, `run.json` with status and error | read to debug; may delete |
 
@@ -395,6 +401,7 @@ tsel add-tests --ws <dir> [--commit <sha>]
 tsel select    --ws <dir> --base <commit> --head <commit> [--budget <s>] [--recall] [--out <file>]
 tsel update    --ws <dir> --commit <sha> [--results <file>] [--no-train]
 tsel train     --ws <dir>
+tsel exploration --ws <dir>
 tsel import    --ws <dir> --history <file>
 tsel replay    --ws <dir> --history <file> [--budget <s>] [--warmup N] [--train-every N]
 tsel evaluate  --ws <dir> --history <file> [--simulated <file>] [--test-share 0.2] [--blocks 1]

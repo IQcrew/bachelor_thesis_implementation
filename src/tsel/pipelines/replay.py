@@ -4,13 +4,19 @@ update (as D) with the recorded results. The first `warmup` commits are only upd
 The replay is one snapshot run with one summary; the select and update inside it write their own
 snapshot runs, so with `keep` runs only the newest ones stay.
 
+With `explore_share` above 0 the replay plays the production loop: the campaign (and the exploration
+draw) decides, and only the recorded results of those tests are kept, as if only they had run. A test
+that is not chosen and not drawn has no result then, as in production.
+
 Replay does not measure the predictions (that is tsel evaluate); each predicted commit keeps its
 campaign in its round.
 """
+import dataclasses
 from collections.abc import Callable
 from dataclasses import dataclass
 
 from ..ports.history import HistorySource
+from ..types import CommitRecord
 from .analysis import parent_of
 from .select import select
 from .tools import Tools
@@ -49,8 +55,12 @@ def _walk(tools, commits, records, budget_s, warmup, train_every, progress) -> R
         record = records.get(commit.sha)
         has_runs = bool(record and record.runs)
         if has_runs and number >= warmup:
-            select(tools, parent_of(commit), commit.sha, budget_s, recall=True)
+            simulate = tools.settings.explore_share > 0
+            rnd = select(tools, parent_of(commit), commit.sha, budget_s, recall=not simulate)
             done.predicted += 1
+            if simulate:
+                record = _only_run(record, rnd)
+                has_runs = bool(record.runs)
         with_results += has_runs
         step = update(tools, commit.sha, record, source="imported",
                       training=has_runs and with_results % train_every == 0)
@@ -59,3 +69,11 @@ def _walk(tools, commits, records, budget_s, warmup, train_every, progress) -> R
         progress(f"{number + 1}/{len(commits)} {commit.sha[:10]} runs {step.runs_recorded}"
                  f" model {step.model_version or '-'}")
     return done
+
+
+def _only_run(record: CommitRecord, rnd) -> CommitRecord:
+    """The results of the tests the round chose or drew, as if no other ran."""
+    ran = {item.test for item in rnd.campaign.items}
+    if rnd.exploration is not None:
+        ran |= {item.test for item in rnd.exploration.items}
+    return dataclasses.replace(record, full_run=False, runs=[r for r in record.runs if r.test in ran])

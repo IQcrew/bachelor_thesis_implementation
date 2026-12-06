@@ -3,7 +3,7 @@ It is not a probability.
 
 The score is the mean of the static part (1 / shortest distance: 1 if the test uses a changed
 entity or is itself changed, 0 if it reaches none) and the relevance score. A missing part is left
-out; with neither the score is 0. The exact formula is open in the README.
+out; with neither the score is 0. Formula: README "Fixed score".
 """
 from ...types import FeatureTable, TestId
 

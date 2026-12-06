@@ -38,5 +38,8 @@ def write_campaign(rnd: Round, out: Path) -> None:
     """The chosen tests of a round as a JSON file."""
     data = {"commit": rnd.commit, "budget_s": rnd.budget_s, "recall": rnd.recall,
             "model_version": rnd.model_version, "tests": to_dict(rnd.campaign.items)}
+    if rnd.exploration is not None:     # extra random tests: run them too, report them like the others
+        data["exploration"] = {"probability": rnd.exploration.probability, "seed": rnd.exploration.seed,
+                               "tests": to_dict(rnd.exploration.items)}
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes((json.dumps(data, indent=2) + "\n").encode("utf-8"))

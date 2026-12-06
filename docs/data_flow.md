@@ -22,7 +22,7 @@ flowchart TD
   TAG["Tagger<br/>llm_tagger, cached"]
   LLM["LlmClient<br/>local_llama"]
   CTX["pipeline puts together<br/>ChangeContext"]
-  FEAT["FeatureProviders<br/>history, static_graph,<br/>relevance, change_scope"]
+  FEAT["FeatureProviders<br/>history, static_graph,<br/>relevance, change_scope<br/>(opt-in: executed, change_labels,<br/>change_shape, test_side)"]
   JOIN["InputBuilder<br/>join"]
   COLD["ColdStartScorer<br/>fixed_score"]
   GATE["HistoryGate<br/>min_runs"]
@@ -205,11 +205,13 @@ flowchart TD
 | `TestTags` | `tags`, `suggested` (`Tag`), `slight` |
 | `TestCase` | `id`, `name`, `file`, `tags`, `tagged_by`, `requirements`, `spec`, `description`, `active`, `suggested_tags`, `slight` |
 | `TestRun` | `test`, `commit`, `date`, `outcome`, `duration_s`, `source` (imported \| recorded), `selected_by_tool`, `full_run`, `provisional` |
-| `ChangeContext` | `base`, `head`, `diff`, `changed`, `index`, `change_tags`, `runs` (older only), `commits` (of main, oldest first), `old_index`, `tag_groups`, `change_labels`, `tag_categories` |
+| `ChangeContext` | `base`, `head`, `diff`, `changed`, `index`, `change_tags`, `runs` (older only), `commits` (of main, oldest first), `old_index`, `tag_groups`, `change_labels`, `tag_categories`, `past_tags` (commit → its `ChangeTags`, for the co-occurrence relevance) |
 | `FeatureTable` | `columns`, `tests` (one per row), `values` (rows in column order, `null` = missing) |
-| `CampaignSettings` | `theta_lo`, `theta_hi`, `target_share`, `window`, `cap_share`, `gate_risk` |
+| `CampaignSettings` | `theta_lo`, `theta_hi`, `target_share`, `window`, `cap_share`, `gate_risk`, `explore_share`, `explore_seed`, `explore_max_weight` |
 | `Campaign` | `items` in run order (`test`, `risk`, `duration_s`, `efficiency`), `budget_s` |
-| `Round` | `commit`, `date`, `budget_s`, `changed`, `change_tags`, `features`, `risks`, `campaign`, `model_version`, `theta_lo`, `theta_hi`, `modules`, `recall` |
+| `Exploration` | `probability` (p), `seed`, `items` (the drawn tests, efficiency 0) |
+| `TrainingSet` | `rows` (`FeatureTable`), `labels`, `weights` |
+| `Round` | `commit`, `date`, `budget_s`, `changed`, `change_tags`, `features`, `risks`, `campaign`, `model_version`, `theta_lo`, `theta_hi`, `modules`, `recall`, `exploration` |
 | `ModelMeta` | `module`, `module_version`, `trained_on`, `features`, `history_variant`, `input_transform` |
 | `State` | `last_analyzed_commit`, `current_model` |
 | `Metrics` | `caught`, `missed`, `recall`, `precision`, `f1`, `time_s`, `tests_run`, `apfdc` |

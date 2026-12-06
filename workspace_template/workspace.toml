@@ -55,6 +55,10 @@ window = 100                             # average mode: earlier changes that tu
 cap_share = 0                            # average mode: one change takes at most this many times the target; 0 = no cap
 gate_risk = 0.8                          # second line of defence: tests with risk >= this run even if the change is flagged "no functional change"; above 1 = never
 overhead_s = 0.5                         # added to a test's duration in the efficiency score only (start, setup, results); 0 = none
+explore_share = 0                        # optional exploration slice: extra time, as a share of the budget (average mode: target_share of the suite), for random tests the campaign
+                                         # did not choose. Their runs train the model with weight 1 / pick probability, so tests the tool never picks are still seen. 0 = off; try 0.01 to 0.05
+explore_seed = 1                         # exploration: with the commit, fixes which tests are drawn (same result on every run)
+explore_max_weight = 20                  # exploration: highest training weight of one explored run
 
 [llm]                                    # optional: the language model (tags) and its local server (tsel llm start)
 enabled = true                           # false = no model, no tags, no server, faster; the model and the fixed score use no tag columns.
@@ -64,7 +68,7 @@ model = ""                               # model name, needed by Ollama only
 timeout_s = 600                          # longest wait for one answer
 
 [relevance]                              # optional: how the tags of a change and a test are compared
-formula = "cosine"                       # cosine | coverage (share of the change's tags the test has); see relevance.py
+formula = "cooccurrence"                  # cosine | coverage (share of the change's tags the test has) | cooccurrence (learned from past failures; cosine until 30 failures); see relevance.py
 
 [snapshots]                              # optional: what each step of the latest runs produced, to read
 keep = 100                               # runs kept, older ones are deleted; 0 = off

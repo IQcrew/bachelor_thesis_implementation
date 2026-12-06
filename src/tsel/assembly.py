@@ -76,7 +76,10 @@ def build_tools(config: Config) -> Tools:
         updater=lambda sources: build("catalog_updater", store=store, tagger=tagger, sources=sources),
         settings=CampaignSettings(theta_lo=config.campaign.theta_lo, theta_hi=config.campaign.theta_hi,
                                   target_share=config.campaign.target_share, window=config.campaign.window,
-                                  cap_share=config.campaign.cap_share, gate_risk=config.campaign.gate_risk),
+                                  cap_share=config.campaign.cap_share, gate_risk=config.campaign.gate_risk,
+                                  explore_share=config.campaign.explore_share,
+                                  explore_seed=config.campaign.explore_seed,
+                                  explore_max_weight=config.campaign.explore_max_weight),
         history_variant=config.history.active, main_branch=project.main_branch,
         base_model=base_model, simulated=simulated, default_model=load_default_model(config))
 
