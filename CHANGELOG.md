@@ -15,6 +15,8 @@ Prototype of the tool from the bachelor thesis *Choosing Tests under a Time Limi
 - Campaign builder: fixed budget and average mode, four efficiency scores, budget stretch, "no functional change" gate.
 - Optional exploration slice with inverse-probability training weights and a recall estimate.
 - Replay of old history, evaluation against baselines, run snapshots of every step.
+- `smoke.cmd`: about 30 quick checks of every interface and of the MANUAL / HANDBOOK workflows on a tiny C project (`examples/smoke`), one line per check, exit code 0 or 1.
+- Shipped `theta_lo = 0.001` (template and example workspaces); 0.01 lost about 30 of 539 failures on cJSON.
 - Documentation: README (technical), MANUAL (use), HANDBOOK (all use cases), docs/data_flow.md.
 
 ### Known limitations

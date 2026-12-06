@@ -12,6 +12,7 @@ All commands are PowerShell, run in the tool's folder (the one with `tsel.cmd`).
 - Run the listed tests yourself, in the listed order.
 - Commits must exist in the repository; uncommitted changes are not seen.
 - An empty test list is a valid answer, not an error ([why](#7-reading-a-campaign)).
+- After changing the tool, run `.\smoke.cmd` ([section 11](#11-quick-check-after-a-change-to-the-tool)): about 2 minutes, every line must say `OK`.
 - Never start a second model server; `llm start` is safe to repeat.
 - Do not edit anything in `data\` except `data\catalog\`. Do not run `replay` on a workspace in use.
 
@@ -393,7 +394,15 @@ Back up `data\` (without `cache\`).
 | `... exists already` (from `init`) | the workspace is set up; keep using it |
 | result looks odd | open the newest folder in `intermediates\`; the numbered files show each step |
 
-## 11. All commands
+## 11. Quick check after a change to the tool
+
+```powershell
+.\smoke.cmd
+```
+
+About 2 minutes, no model server, no network, nothing outside a temp folder. One line `OK` or `FAIL name (seconds)` per check (a failing one is followed by the reason), then a summary; exit code 0 = all passed, 1 = a failure. `--fast` skips the slowest, `--only cli/select*` runs checks by name, `--list` names them all. It checks that the tool works, not how well. The unit tests are separate (README, "Setup"); `examples/smoke/README.md` lists what is covered.
+
+## 12. All commands
 
 ```
 tsel init      --ws <dir> --repo <git folder>

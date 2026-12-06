@@ -7,7 +7,7 @@ here from the saved trees. If xgboost is installed, the margins are also checked
 Run from the repository root (see MANUAL / the note at the top of the output file):
 
     python tools/feature_importance.py ws_cjson ws_rtdrive --out docs/evaluation/feature_importance.md
-    python tools/feature_importance.py ws_timing_cjson:0014 ws_timing_cjson:0015   # two models side by side
+    python tools/feature_importance.py ws_cjson:0014 ws_cjson:0015   # two models side by side
 
 Each argument is a workspace folder, optionally ":<model id>" (default: the current model).
 Evaluation rows: the stored rounds of the last --share (default 1 = all) of the workspace's

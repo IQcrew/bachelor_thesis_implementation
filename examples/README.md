@@ -6,6 +6,7 @@ Two C projects with history and test results for training and evaluating the too
 |---|---|
 | `cjson/` | [cJSON](https://github.com/DaveGamble/cJSON) (MIT), a real C JSON library with Unity tests: real upstream commits with generated bug and fix commits between them |
 | `rtdrive/` | generated driver-style library (fixed-point and motor math, GPIO, PIT, PWM, ADC, DMA, audio, register mock, motor model): a finished library, then 800 small pull requests |
+| `smoke/` | a tiny C project (5 tests) for `smoke.cmd`, the quick functional check of the tool |
 | `history/` | `<name>.history.json` (format: main README "File formats"), simulated changes, build problems |
 | `tools/` | generators and the `rtdrive` template |
 | `cjson_v1/`, `rtdrive_v1/`, `history/*_v1.*` | archived earlier data |

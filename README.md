@@ -1165,8 +1165,9 @@ Upgrades that should not touch the pipelines: another `LlmClient` (Claude, Gemin
 ### Repository layout
 
 ```
-├── scripts/              setup.cmd, setup.py
+├── scripts/              setup.cmd, setup.py, smoke.py (quick functional check)
 ├── tsel.cmd              runs the tool without activating .venv
+├── smoke.cmd             runs scripts/smoke.py
 ├── pyproject.toml        package and pinned dependencies
 ├── workspace_template/   copied by tsel init
 ├── src/tsel/
@@ -1185,7 +1186,7 @@ Upgrades that should not touch the pipelines: another `LlmClient` (Claude, Gemin
 ├── tools/                studies (see docs/evaluation): campaign_study, learning_curve, default_model_study,
 │                         feature_importance, ablation_llm + ablation_report, learned_relevance (+ report),
 │                         relevance_diagnostics (+ report), sgns_relevance, token_lm_relevance
-├── examples/             example projects, history files, generators
+├── examples/             example projects, history files, generators; smoke/ = tiny project of the smoke check
 └── docs/                 data_flow.md, evaluation/
 ```
 

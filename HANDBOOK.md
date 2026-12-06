@@ -177,7 +177,7 @@ Settings in `[campaign]`:
 | `theta_hi` | tests at or above this risk always run, even over the limit. Lower it if missing a single likely failure is costly |
 | `gate_risk` | even when the change looks non-functional, tests above this risk run. Keep it as a safety net against a wrong "no functional change" flag |
 | `cap_share` | stops one big change from taking a large multiple of the target. 0 = off |
-| `theta_lo` | tests below it never run. Lower it only to see if it changes the result |
+| `theta_lo` | tests below it never run (default 0.001). A lower value lets more low-risk tests into the fill; 0.01 caught about 30 of 539 failures fewer on cJSON than 0.001 |
 
 - Risk against time: the default score is `risk / (duration + overhead_s)`. Other scores (`score`, `exponent` in `[campaign]`, see README) exist; on the examples, none beat the linear one by more than noise. Change this only with a measurement on your own data.
 - Smoke tests that must always run belong to the CI, not to this tool.
